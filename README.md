@@ -1,0 +1,30 @@
+# Omega PDF Editor
+
+Omega Press PDF is a free, offline PDF editor for Windows x64. Open PDFs and images in tabs, edit text and objects, and prepare files for digital or large-format printing.
+
+[Download the Windows installer](https://github.com/pastemedia/Omega-PDF-Editor/releases/download/v2.24.0/OmegaPress-2.24-Setup-x64.exe) · [Releases and checksums](https://github.com/pastemedia/Omega-PDF-Editor/releases) · [User guide](README.txt)
+
+![Selecting pages in Omega Press PDF](docs/workspace.png)
+
+## Features
+
+- Drag selected thumbnails to reorder pages. Rotate, extract or delete a group in one operation.
+- Combine PDFs, JPEGs, PNGs and multipage TIFFs. Run offline OCR in English, Hindi or Bengali.
+- Check CMYK ink coverage, prepare label sheets and add print-and-cut marks.
+- Export lossless TIFF or BigTIFF at a specified print size and resolution.
+
+The Windows build is unsigned. Native Windows installation and physical printer testing are pending. Work on a copy and check output before production. See [audit notes](AUDIT.md).
+
+## Development
+
+Install Node.js and run the following commands from the repository root.
+
+```sh
+npm ci
+node release/regression.mjs
+npx electron@45.8.2 .
+```
+
+The repository includes offline OCR and signing assets. For Windows packaging, see [the build instructions](README.txt) and [release scripts](release/).
+
+Licensed under [AGPL-3.0-or-later](LICENSE). Third-party components retain their own licenses.

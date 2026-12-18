@@ -1,0 +1,377 @@
+OMEGA PRESS PDF | Windows x64 | version 2.24
+Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
+No installation, account, server or Internet required. Unsigned build.
+
+Open a PDF, select an edit mode, drag on the page and choose Apply edit.
+Point at artwork to inspect approximate rendered CMYK. The sum is a screen sample,
+not a press profile, separation proof or preflight. Check final plates independently.
+Crop changes the visible box only. Text replacement removes intersecting original
+characters and overlapping FreeText annotations. Use Latin text and allow enough space for each line.
+Artwork removal can delete entire background images and overlapping stamps.
+Use Undo (six steps) and inspect before saving. Work with copies of trusted PDFs.
+Save a copy keeps additions as printable annotations. Flatten copy bakes annotations
+including existing comments into page content. Forms are left interactive.
+Confirm the download completed before closing. Signed files can lose signature validity.
+Avoid large jobs on low memory systems. No OCR or editing of individual vector nodes.
+
+Source in resources/app. Omega Press PDF is AGPL-3.0-or-later, see LICENSE.
+Uses MuPDF.js 1.28.6 (https://github.com/ArtifexSoftware/mupdf.js)
+and Electron 45.8.2 (https://github.com/electron/electron/releases/tag/v45.8.2).
+Keep license notices. For rebuilding, extract Electron win32-x64, rename electron.exe
+to OmegaPress.exe and copy this source folder including node_modules to resources/app.
+
+1.1 | Prepress checks
+Select a process channel for a grayscale preview (dark = more ink), or highlight
+pixels above the selected total ink limit in red. Limit defaults to 300%. Choose
+the correct limit for your press and stock. Peak and area depend on zoom, colour
+conversion, antialiasing and 8-bit rounding. These views do not change exported files.
+Inspect source colours lists grouped drawing operations. Scan all pages for the
+whole job. RGB and low-resolution image rows are amber. PPI uses placed dimensions.
+Source values are rounded to two decimals. Spot and DeviceN names come from MuPDF.
+This is not an overprint simulation or a PDF/X compliance check.
+
+Test with Ink-check.pdf. Page 1 has a 95/85/75/65 CMYK rectangle and Orange Ink.
+Page 2 has RGB text and a 144 ppi image. At 300% the dark rectangle should turn red
+in Highlight excess ink. A 320% source total can read about 319% in the preview.
+
+1.2 | Pages
+Open Pages in the header. Select a thumbnail, move earlier or later, rotate,
+delete, or insert another PDF immediately after the selected page. Close with
+Done. Use Undo in the header to reverse recent edits. Save a copy to keep changes.
+Resize changes the visible width in millimetres and scales height, content and
+page boxes proportionally. Pages with annotation or link objects are blocked.
+Split after current page requests two downloads. Extract accepts ranges like
+1-3,5 and keeps the first occurrence of each page in the requested order.
+Inserted and extracted pages flatten annotations and form appearances. Links,
+bookmarks, layers, signatures and document-level colour profiles may be lost.
+Use copies, verify print output, and never rely on deletion for secure redaction.
+
+1.3 | Editable objects
+Choose Add text, Draw rectangle, Draw ellipse or Insert image. Drag a box and
+apply. For multiline text choose Helvetica, Times Roman or Courier, set point
+size, alignment and colour. Inspect the result for clipping or missing glyphs.
+Edit objects selects FreeText, Square, Circle and Stamp annotations by list or
+click. Drag a new box or change position and size in mm. Centre X and Centre Y
+use the visible page. Apply commits geometry and style. Stroke extents can
+increase the saved bounding box. Changing image proportions can distort artwork.
+Save a copy retains editable annotations. Flatten copy removes their editability.
+Changing third-party annotations can replace custom appearances and fonts.
+Original flattened text and paths are not directly selectable. Replace text
+removes intersecting characters and places new text in the selected box.
+
+1.4 | Print production
+Choose Print production in the sidebar. Load a local CMYK printer ICC profile
+or leave DeviceCMYK selected. The setting affects the ink preview and proof
+exports across open files until reset or quit. The RGB composite is unchanged.
+Export CMYK proof renders visible pages to 8-bit CMYK images and embeds the
+chosen profile as ICCBased. Export four channels produces grayscale pages in
+C, M, Y, K order for each original page, dark means more ink. Choose 72, 150
+or 300 ppi. Proofs are limited to 24 megapixels per page and 48 per job.
+These are raster proofs. Text, layers and paths are flattened and spot inks
+become process colour. No PDF/X certification or press overprint simulation.
+Inspect source colours flags solid K with other inks, 400% process colour,
+registration /All and above-limit source CMYK paint. Image pixels are excluded.
+Overprint checks list enabled ExtGState resources on pages and nested forms
+up to ten levels. Unused resources can appear. Check actual usage separately.
+
+1.5 | Imposition and marks
+Open Imposition & marks. Set sheet size in mm. Grid reads across then down.
+Booklet uses two positions per side, left binding, front then back, blank
+padding to four pages. No creep compensation. Test duplex orientation before
+production. Layout uses 100% size, uniform trim and no automatic scaling.
+Auto trim uses TrimBox or CropBox. A numeric inset overrides the source trim
+and cuts in from the visible crop. Bleed requires existing space inside CropBox.
+Inspect actual artwork coverage. Booklet inner bleed stops at the fold.
+Marks use Separation /All and need 6 mm beyond bleed. Verify printer margins.
+Single-cell sheets have TrimBox and BleedBox. Multi-cell sheets use marks.
+Output intents are preserved or explicitly replaced with the loaded profile.
+Assignment does not convert ink values or establish PDF/X compliance. Verify
+fonts, layers, transparency, colour and overprint in a production preflight.
+
+1.6 | PDF tools
+Use Ctrl+F and Enter for forward text search with wraparound. Up to 500
+highlight quads per page. PDF tools runs offline English OCR on the current
+page or all pages, skipping pages that already have extractable text. Review
+recognition and save a copy to keep the searchable layer. OCR can make text
+under visual masks searchable. Do not use it on incompletely redacted files.
+Lossless optimization compresses streams and removes unused or duplicate
+objects. Already compressed PDFs may see little benefit or grow.
+Export encrypted copy uses AES-256. Keep both passwords. Use the owner password
+to reopen for editing here. Opening password is for viewing in compatible readers.
+Restrictions depend on reader support. Normal saves, proofs and other exports
+are NOT encrypted. Use Export encrypted copy again for protected revisions.
+The ocr folder includes Tesseract.js 6.0.1, tesseract.js-core 6.1.2 and
+@tesseract.js-data/eng 1.0.0 (4.0.0_best_int), Apache 2.0. See ocr/LICENSE,
+bundled notices and https://github.com/naptha/tesseract.js.
+
+1.7 | Desktop workspace
+Open PDFs in tabs with Ctrl+O or drop files onto the window. Recent lists up to
+eight original files in this session only. Clear via Recent. A dot marks edited
+tabs. Save a copy exports a separate file, so the edited indicator remains.
+Use Ctrl+S for a copy, Ctrl+Z and Ctrl+Y for undo/redo, Ctrl+0 to fit, Ctrl
+plus/minus to zoom, Page Up/Down to navigate and Ctrl+F to search. The sidebar
+button toggles thumbnails. Inspect shows print tools. Edit shows page editing.
+Toggle the ruler icon for mm scales. Drag a selection to read dimensions in
+the footer. The moon button switches light and dark and remembers your choice.
+
+1.8 | Edit > Edit source objects
+Select an entry in page drawing order. Preview, inspect and apply. Undo is
+available from the main toolbar. Existing simple standard Type 1 Helvetica,
+Courier and Times text runs support printable ASCII replacement. Check spacing
+after edits since changing glyph widths can shift following text. No reflow.
+Move, scale or replace a placed image XObject. Offsets are local, so 0.1
+usually shifts by one tenth of the image dimension. Shape positions use local
+PDF units. Edit one segment at a time (rectangle x y width height, cubic curve
+x1 y1 x2 y2 x3 y3). Colours affect both existing stroke and fill paint.
+Nested forms, inline-image pages, clipping paths and complex fonts are excluded.
+Removal is not secure redaction. Check complex jobs before printing.
+
+1.9 | Inspect > Colour & preflight
+PDF/X checks report explicit page boxes, font resource embedding, presence
+of a four-channel output profile and direct RGB settings. This is a limited
+preparation checklist, not a PDF/X validator. Save report exports text.
+Spot ink shows single-colour source tints on text, paths and painted masks.
+This is not a final plate. Images, shading, knockout and blending are excluded.
+Overprint approximates simple process artwork by replaying grayscale channels.
+Use the two-page overprint example. The overlap is blue on page 1 and
+magenta on page 2. Complex content is excluded. Verify against a press RIP.
+Convert RGB rewrites direct rg/RG settings at 8-bit precision to DeviceCMYK
+using the default or loaded profile. It does not convert all RGB objects.
+Check skipped pages, output intent, images, forms and overprint before use.
+
+2.0 | Review
+Drag a rectangle to add a comment, highlight, underline, strikeout, HTTPS
+link, text field or redaction mark. Bookmarks use the current page. Fill
+simple writable text fields using Update field. Check links in a PDF reader.
+Only Export redacted PDF burns marked rectangles into the image pixels.
+All other exports may retain confidential data. The original stays unchanged.
+Redaction exports visible page content at 200 ppi RGB, excluding annotations
+and widgets. Maximum 60 megapixels per export. Review every page visually,
+especially margins, duplicate information and scanned pages. No automatic
+sensitive content detection. Protect the exported file separately if needed.
+Sign a final unsigned PDF with a trusted local PKCS#12 file containing one
+RSA private key. Creates a detached invisible SHA-256 CMS signature on a
+separate unencrypted PDF. Verify it independently. Editing a signed file
+can invalidate signatures. No trusted timestamp, hardware token, trust
+validation, revocation check or incremental co-signing. No certificate
+or key is supplied. Includes node-forge 1.4.5 (BSD, signing/LICENSE).
+
+2.1 | Export & print
+Choose a format and source. Multiple outputs share one ZIP. Files from
+different tabs use numeric prefixes. Word extracts text with simple line
+formatting. Excel groups text by baseline and horizontal position, one
+sheet per page. Check reading order, column alignment and numeric types.
+Use OCR first for scans. No conversion recreates complex Office layouts.
+Page images are RGB PNG, JPEG or lossless TIFF. Embedded image export
+returns painted raster occurrences as PNG and can expose cropped content.
+Compact PDF is a lossy RGB image-only copy. Compare size and quality. It
+can increase small vector files. PDF tools retains lossless and flatten options.
+Ctrl+P prepares RGB page images for the system print dialog. Check paper
+size, orientation, scaling and printer margins. For offset work use the
+original vector PDF in your RIP. Exports are unencrypted. Marked redaction
+pages are blocked. Verify every page before sending documents externally.
+Large jobs are memory limited. Reduce resolution or export fewer pages.
+Uses fflate 0.8.4 for offline ZIP and Office packaging (archive/LICENSE).
+
+2.2 | Windows x64 release candidate
+The setup program installs for the current user. Start menu shortcut included.
+Open with registration is optional. Existing PDF defaults are left unchanged.
+For portable use, extract all files to a folder before launching OmegaPress.exe.
+Open a local PDF up to 256 MB from Explorer or drop it in the app. Shell
+opening of network paths is disabled. Additional opens use the current window.
+Undo stores up to six snapshots per tab with a 96 MiB target, always keeping
+the latest snapshot. The build is unsigned. Test on copies before production.
+Build from source: extract Electron 45.8.2 Windows x64 to Omega and move
+Omega/electron.exe to the build root. Copy application sources and bundled
+dependencies into Omega/resources/app. Install resedit 3.1.1 as a build tool.
+Copy release scripts to the build root. Run node brand.mjs, python manifest.py
+and makensis setup.nsi (NSIS 3.11). The source archive includes the icon.
+
+2.3 | Source text and object editing
+Edit > Edit source objects. Filter by type or search the text, object number
+or font name. Locate temporarily compares a page without that object and
+outlines the affected area. Preview before applying. Fully hidden objects
+may have no visible difference. Preview and Locate do not change the file.
+The editor supports simple one-byte TrueType and Type 1 fonts and two-byte
+Identity-H Type 0 fonts with usable single-character ToUnicode mappings.
+Unsupported runs are omitted. Only unambiguously mapped characters can be
+entered. Check glyph appearance and line fit. This cannot reflow paragraphs,
+shape complex scripts, resolve ligatures or add missing glyphs. Spaced TJ
+runs retain their spacing numbers and require the same character count.
+Path and image rotation is local to the object's PDF coordinate system.
+Unequal axis scaling may change the apparent proportions. Check the preview.
+
+2.4 | Inspect > Colour & preflight
+Ink coverage scans all visible pages at 72, 150 or 300 ppi. Choose the ink
+limit specified for your paper and printing process. CSV reports peak total
+area coverage, percentage of sampled page above limit, average C/M/Y/K and
+first peak coordinates in mm. Includes annotations and converts spots to
+process equivalents. No overprint simulation in this report. Sampling can
+miss fine detail. The 24-megapixel page limit is reported as unscanned.
+Convert RGB defaults to exact RGB black to K only on direct text and path
+paint. Optional neutral mode maps equal RGB components to K=1-R. Other colours
+use the selected CMYK printer profile or DeviceCMYK. Existing CMYK is left
+alone. Optional image conversion handles direct, unmasked 8-bit DeviceRGB
+image XObjects. Image blacks use the profile. Nested forms, transparency
+masks, inline images and other colour spaces need further checks.
+Spot ink can isolate named DeviceN components in supported paint operations.
+Overprint can compare simulated and forced knockout process channels for
+simple pages. Save preview PNG exports the on-screen sample at preview
+resolution. It is not a production separation. Verify with your press RIP.
+
+2.5 | Inspect > Colour & preflight > PDF/X checks
+Select PDF/X-1a or PDF/X-4 and adjust desired bleed, image resolution and ink
+limit. Run checks. Filter findings by priority and click page numbers to jump.
+The reports always include all findings. PDF uses a basic Latin font. CSV and
+text preserve Unicode. Unembedded fonts are matched to page text by name.
+Unconfirmed names are listed separately. Font substitutions and duplicate
+names need manual review. Resource flags may include unused transparency.
+Geometry checks measure boxes only. Verify visible artwork extends into bleed.
+The embedded four-channel output profile check targets a CMYK workflow.
+These are preparation checks only. They do not create, certify or fully
+validate PDF/X. Use an independent standards validator and production RIP.
+
+Version 2.6
+Choose English, Bengali, Hindi or a mixed English option for offline OCR. Proofread the searchable text before use.
+For radio buttons use the same group name and a different option code at each position. Separate dropdown choices with commas. Fill the fields and save a copy. Review comments can be edited or removed unless locked.
+Verify signature checks the selected file on disk. It supports a single detached CMS signature covering the entire file. It does not validate certificate trust, identity, revocation or timestamps. Later revisions and unsupported formats may fail verification.
+Verification dependency notices are in signing/verification-notices.txt. Rebuild signing/check.js from signing/check.mjs using pkijs 4.0.1, asn1js 4.1.0 and esbuild --bundle --platform=browser --format=esm. Bengali and Hindi trained data come from @tesseract.js-data/ben and hin 1.0.0 (Apache 2.0).
+
+Version 2.7 — Print run estimates
+Under Colour & preflight choose Ink coverage and scan all pages. Change Copies to update the totals and CSV without rescanning. Each copy prints every visible page once. Solid-equivalent area is the page area times the mean rendered ink fraction, summed per channel. This is not ink weight or a purchasing estimate. Allow separately for make-ready, waste, marks, ink film and substrate. Failed pages are omitted and totals labelled partial.
+
+Version 2.8
+Edit > Edit source objects. Text supports manual breaks, approximate character wrapping and optional kerning reset. New lines use the PDF line origin. Preview carefully because edits can move later text in the same block. Fonts still need matching mapped characters. No automatic document-wide reflow.
+Path and image tools add horizontal and vertical mirroring, independent scaling and duplication. Paths can use separate fill and stroke percentages in C M Y K order. Overrides affect existing painting operations. Coordinates are local to each object. Nested forms and inline image editing remain unsupported.
+Colour & preflight > Overprint > Rendered CMYK uses the selected printer profile. Combine process plates using the four switches. Rendered plates include annotations and process equivalents of spot inks. This mode does not simulate overprint. Other modes provide approximate overprint and knockout previews for simple artwork.
+RGB conversion now handles explicit DeviceRGB colour spaces with sc, scn, SC and SCN, including direct resource aliases. Check nested resources, shadings, ICC spaces and masks independently.
+Print production > Export flattened CMYK copy requires a printer ICC profile and a visible TrimBox or ArtBox. Check all pages and the resolution before export. Visible annotations are rendered. The copy loses live text, paths, signatures, layers and spot channels. No PDF/X conformance is asserted. Verify with an independent standards checker and press RIP. The PDF/X checks include additional metadata, actions, layers, ICC header and output intent diagnostics.
+Verify signature accepts a SHA-256 certificate fingerprint from an independent trusted source. A match identifies that certificate only. Dates are compared with the local clock. Certificate trust, timestamp, revocation and multiple signatures require a separate validator.
+
+Version 2.9
+Open Edit > Edit source objects, select a text run and enable Fit to a measured width. Fit original width reads its horizontal advance, including PDF spacing adjustments, rounds up to 0.01 mm and sets a single left-aligned line. Or enter a width, maximum lines and alignment. Optional shrinking uses half-unit steps down to 6 text units. The specified line spacing remains fixed. Preview reports the resulting size, line count and widest advance. Overflow stops the edit.
+Works on independent horizontal text runs with available widths and mapped characters. New lines use the current line origin and reset original kerning. Negative spacing, nonuniform transforms, complex scripts and linked runs can require manual editing. This tool measures advances, not visible ink edges. Always preview overhangs and nearby artwork. It does not move neighbouring objects or reflow later pages.
+Run node release/regression.mjs in the source folder for automated checks.
+
+Version 2.10
+Choose Edit > Edit source objects. Text previews update after a brief typing pause. Uncheck Live text for manual previews on slower machines. Use Preview for path and image changes. Original and Edited switch views without committing. Zoom to change renders the changed region directly from the PDF. Small differences may not register at the initial comparison resolution.
+Apply commits the pending edit even when viewing Original. Close discards the pending edit. Invalid text restores the original view and displays an error. Use Undo after applying an edit.
+
+Version 2.11 — Colour inspection and PDF preflight
+Inspect > Black ink map highlights rendered pixels with at least 90% K. Blue marks near K-only pixels with each other process ink at or below 1%. Orange marks mixed black. Red marks all four inks at or above 99%. Percentages refer to the visible rendered page and vary with zoom, antialiasing and the selected profile. The map includes images and cannot identify original object colours.
+Inspect source colours > Scan all pages. Filter by space, print warnings or black text risks. Search ink names and object types, filter by page or click a page number to open it. The CSV includes all matching rows and CMYK totals where available. The text report covers the complete scan. Swatches are approximate. Black text risks include pure RGB black, full K plus other inks, 400% CMYK and registration colour. Check printer marks separately.
+Print production > PDF output intent. Select an embedded four-channel printer profile and click Use embedded profile. The chosen profile remains active across documents until reset. PDF/X checks compare its bytes with embedded CMYK PDF/X output intents. Different bytes warrant review even when a difference is limited to metadata. The check does not establish PDF/X compliance or press accuracy.
+
+Version 2.12 — Ink sample review
+Choose Colour & preflight > Ink coverage. Set the total ink limit and sample resolution, then scan all pages. For pages above the limit the review panel shows up to 12 points, using the highest sampled pixel per roughly 10 mm cell and suppressing nearby peaks. These are representative samples. They do not enumerate every affected region. The overall coverage statistics still use every rendered pixel.
+Use the arrows, page selector and sort order to review samples. Toggle the red overlay to see the composite. Save samples CSV includes individual process components, total ink, page, position from the visible top left in mm, limit and ppi. Show on page closes the scan and marks the selected position. Click the ring to dismiss. The overlay does not change the PDF.
+Values are rendered estimates using the active profile and include visible annotations. Spot equivalents, transparency and screen resolution can affect appearance. Confirm production separations and overprint on the press RIP.
+
+Version 2.13 — Production and imposition
+Choose Imposition & marks. Enter stock in mm or use a preset. Sheet orientation swaps with Swap. Auto fit compares uniform upright and clockwise 90-degree grids at actual size, up to 12 rows by 12 columns. It does not mix orientations. All pages need the same finished dimensions. Trim inset replaces the automatic TrimBox or CropBox. Bleed clips existing content and does not generate new artwork.
+Gripper reserves a full strip at the bottom. The optional DeviceCMYK control strip reserves 9 mm at the top with 5 mm patches at 100%, 75%, 50%, 25% per ink. It is a basic visual aid, not a calibrated colour standard. Extra gutter adds to twice the bleed and 10 mm for marks when enabled. Booklets have no gutter at the fold.
+Grid, repeat and cut-and-stack assume single-sided production. Repeat fills one side per design. Cut-and-stack requires the first sheet on top, then collect trimmed piles in row order, omitting blanks. Booklets assume duplex with a vertical centre fold. Choose one booklet or separate folded sections, padded to multiples of four. Verify the press flip direction and impose a physical dummy. No creep compensation.
+Stock estimates apply the number of copies and round up the extra stock percentage. Exports contain one set. Use the repetition count on press. Layout CSV coordinates are trim origins measured from the sheet top left. Layout numbers and gripper shading are guides only. Preview artwork renders a selected imposed side. Forms and annotations flatten. Verify separations, output intent, bleed content and press clearance before printing.
+
+Version 2.14 — Digital stickers and labels
+Open a PDF with one design per page. Choose Stickers & labels or Imposition & marks > Digital. Select 12 × 18 inches (304.8 × 457.2 mm), 11.5 × 18 inches (292.1 × 457.2 mm), A3, A4 or custom stock. Swap rotates the stock. All numeric dimensions are in mm.
+Select a finished size or enter width and height. Choose Rectangle or Circle / oval. Equal dimensions give a circle. Best fit compares two uniform grid orientations. Each label uses its source TrimBox or visible crop, scaled proportionally into the finished area. Fill and crop centres and enlarges the artwork to cover the item plus bleed. Fit inside adds white space where needed and requires zero bleed. Always check Preview artwork for clipping, especially with oval shapes.
+Edge margin is a symmetric non-printable border. Cut spacing is measured between finished edges and must accommodate both bleeds. Allow extra clearance for cutter error. A 5 mm starting margin is only an example. Confirm your machine's printable area. Digital mode does not use offset gripper settings or press marks.
+Full sheets fill one side per source page. Exact copies separate designs or interleave them on shared sheets. Copies are per design. Export includes required sheets, including a partial final side when needed. Extra stock is an estimate. Limits are 10,000 positions per sheet, 200,000 items and 5,000 sheets per job.
+Export sheets contains print artwork. Cut guides PDF is a separate matching PDF with 0.25 pt CutContour spot paths and no machine-specific registration marks. Import both files at identical scale and origin in your cutter workflow. Confirm spot naming, optical registration and physical alignment on a test sheet before the run. Print at actual size. Layout CSV uses top-left coordinates.
+
+Version 2.16 — Black corner circles
+Stickers & labels now defaults to four solid black vector circles per print sheet. Each has 2.5 mm radius (5 mm diameter) and uses DeviceCMYK 0/0/0/100. Uncheck Four black circles to remove them. The layout chooses top and bottom or side clearance, keeping at least 2 mm between each mark and the artwork bleed. The marks use the same positions on partial and full sheets. Capacity may decrease. The matching cut guide contains item contours only. Confirm that your cutter accepts this mark geometry and print at actual size.
+
+Version 2.17 — Lossless TIFF export
+Open Export & print and choose TIFF. Choose the active PDF, current page or all open PDFs. Multipage output creates one TIFF per PDF. Separate pages are numbered. Multiple files are packaged into a ZIP.
+Choose RGB, CMYK or grayscale with 8 bits per channel. Load a printer profile in Print production before choosing CMYK to render through and embed that ICC profile. Without one, DeviceCMYK is untagged. RGB and grayscale output are untagged. The visible page and annotations are rendered on an opaque background. Spot colours become process equivalents. Active redaction marks must be resolved first.
+TIFF defaults to 600 dpi. Use 300 for photos or 1200 for fine linework when memory allows. Deflate compresses the rendered samples without loss. Uncompressed output stores identical samples directly. Desktop TIFF export streams to disk.
+Rasterizing removes searchable text, vectors, interactive content and infinite zoom. Higher resolution cannot restore missing detail in a low-resolution source. Keep your PDF master for edits and archival use.
+
+2.18 | Large-format and transfer printing
+In Export & print choose TIFF and Custom width × height next to Resolution.
+Enter the finished size in mm, cm, metres, inches or feet. Lock proportions
+to resize both dimensions together. Fit keeps the whole page with margins.
+Fill crops to cover the sheet. Stretch changes artwork proportions.
+At 6 × 3 ft and 100 dpi, expect 7200 × 3600 pixels. Print at 100% and
+check size in your RIP. All selected pages share the custom size.
+Use horizontal mirroring only if the RIP does not already mirror transfers.
+Transparent RGB keeps unpainted areas transparent. Painted white stays
+opaque. Generate white ink and varnish channels in your RIP.
+TIFF compression preserves rendered pixels. Vector detail is limited by
+the selected resolution. Keep the PDF master.
+
+2.19 | Large-format desktop TIFF
+TIFF renders in strips at your selected dimensions and DPI, without the
+former page, edge and output caps. Each output has its own Save dialog.
+Finished files remain if you cancel a later file. Use multipage mode for
+one file per document. Files reaching 4 GiB automatically use BigTIFF.
+Check RIP compatibility and use NTFS or exFAT for large files. Allow disk
+space for the full new file alongside any existing version. Available
+memory, disk, renderer and file system constraints still apply.
+
+2.20 | Desktop review and performance
+Page navigation defers background ink analysis by 150 ms. Selecting a plate
+or pointing at the artwork requests CMYK immediately. Recent documents
+are kept in memory for the session up to eight entries and 128 MiB total.
+Larger documents can still be opened. Explorer sends one document at a time.
+Finish or cancel TIFF export before closing. An interrupted job can leave
+a hidden .omega-*.tmp file if the operating system terminates the process.
+Resolve redactions before producing copies, merging or imposing. Save a
+working copy only for private editing. A working copy may expose original
+data. Use Review to export a redacted copy and inspect it before sharing.
+See AUDIT.md for tests and remaining limitations.
+
+2.21 | Images, tabs and page management
+Open files or drop PDF, JPG/JPEG, PNG, BMP, GIF or classic TIFF files.
+Each file gets a tab. Switch with Ctrl+Tab or Ctrl+Shift+Tab. Ctrl+W closes
+the active tab. Images become PDF pages and Save a copy writes a PDF.
+Check size before printing when source DPI is missing. GIF is static.
+Multipage TIFF opens as multiple pages. BigTIFF remains export only.
+Image import needs memory to decode the source. Explorer opens files up
+to 256 MiB. Use Open files for larger sources where memory permits.
+In Pages, insert files, one tab or all other tabs after the current page.
+Select the final page to append. Inserted annotations and fields are
+flattened. Check the result before sharing. Delete removes the current
+page. For Delete range, enter e.g. 2-4, 7. Keep at least one page.
+Close Pages and use Ctrl+Z or Ctrl+Y to undo or redo a batch.
+
+2.22 | Multiple images to PDF, PDF merging and page extraction
+Choose Combine files on the start screen, in PDF tools, or in Pages.
+Add images, PDFs and open tabs in any combination. Sort by name or move
+files up and down. The new tab is a separate PDF. Review and Save a copy.
+A multipage TIFF contributes one PDF page per frame. Images use decoded
+size and orientation. Check print dimensions before production.
+For extraction choose Pages, enter a list such as 5, 1-3, 8 and choose
+Extract PDF or Extract to new tab. The first occurrence of each page is
+kept in the order entered. The original document remains open.
+No fixed page-count limit applies to merging or extraction. Large jobs
+depend on available RAM, PDF engine capacity, document complexity and
+storage. File-size rules for Explorer and individual tools still apply.
+Inserted and extracted pages keep page content, including vector text.
+Annotations and form appearances are flattened. Bookmarks, interactive
+features and digital signatures may be lost. Keep the originals.
+
+2.23 | Workspace and thumbnail improvements
+The page sidebar and organizer render visible pages and a small buffer.
+Use the button next to Pages to toggle compact thumbnails. Select a
+thumbnail, then use arrow keys, Home or End to navigate. Scroll over the
+tab bar to reach more tabs. Hover over icon buttons for their labels.
+Combine files now shows first-page previews, file types and page counts.
+Drag rows or use Move up and Move down. To avoid loading large sources
+twice, files over 64 MiB added from disk show a file icon instead.
+This preview rule does not restrict combining or page count.
+
+2.24 | Select and rearrange pages
+In the thumbnail sidebar or Pages, click a page to select it. Use Ctrl-click
+or the round check mark to toggle individual pages. Shift-click extends a
+range. Ctrl+Shift-click adds a range. With thumbnail focus, Ctrl+A selects
+all pages and Escape returns to the current page.
+Drag any selected thumbnail to the blue insertion line. Hold near a list
+edge to scroll. A group moves in document order. In Pages, Earlier and
+Later are keyboard-accessible alternatives.
+Rotate, extract or delete selected pages using the sidebar buttons or
+Pages. Click Extract to new tab to review an extracted copy first.
+At least one page must remain. Close Pages and use Ctrl+Z to undo a batch.
+Extraction keeps the existing rules for redactions and flattened annotations.

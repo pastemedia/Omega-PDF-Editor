@@ -1,0 +1,13 @@
+{
+  "name": "omega-press-pdf", "productName":"Omega Press PDF",
+  "version": "2.24.0",
+  "description": "",
+  "main": "main.cjs",
+  "keywords": [],
+  "author": "",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "dependencies": {
+    "mupdf": "1.28.6"
+  }
+}

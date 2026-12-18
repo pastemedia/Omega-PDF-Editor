@@ -1,0 +1,50 @@
+# Omega Press PDF 2.20 desktop audit
+
+This is an engineering review and regression pass. It does not certify PDF/X compliance, security, colour accuracy or printer compatibility.
+
+## Findings and changes
+
+| Area | Finding | Change |
+|---|---|---|
+| Document privacy | Flattening, extracting, merging or producing print copies could retain content hidden by pending marks. | Added checks to these workflows, including signing, protection, optimization and imposition. Ordinary Save still permits an explicitly confirmed private working copy. Use Review to rasterize a redacted copy. |
+| Viewer | Rapid navigation rendered two full previews and scanned ink on each page. | Delay composite ink analysis until 150 ms of inactivity. Request it immediately on hover or plate selection. Skip RGB rendering in plate mode. Clear the last closed canvas. |
+| Memory | Image exports copied already independent encoded buffers. Temporary pixmaps could survive errors. | Removed redundant PNG/JPEG copies, reused proof plane storage and added cleanup on failures in OCR, conversions, thumbnails and redaction. |
+| Editing | An async image read could finish after changing document or page. | Check the destination and selection before applying edits. Validate the first page before switching tabs. |
+| Desktop | Multiple Explorer opens could queue large PDF byte arrays behind dialogs. | Deliver one file at a time. Bound recent-file retention to eight files and 128 MiB. This does not bound memory for open documents or undo history. |
+| TIFF | A close attempt could discard a running export. | Require finish or cancel before closing. Keep temporary writes separate until success. Preserve strip rendering and automatic BigTIFF. |
+| Offline security | No explicit document content policy. | Restrict scripts, workers and connections to local app resources and necessary blob/data sources. Deny permission checks. Keep renderer isolation. |
+| Build | Lockfile listed obsolete packages and mismatched app identity. | Match the lockfile to the pinned MuPDF dependency and include it in the release. |
+
+## Evidence
+
+- In a local Chromium run at 1440 × 1000, six immediate alternating page changes on a two-page colour fixture took a median 121.3 ms in 2.19 and 17.7 ms in 2.20 across five timed batches after warm-up. This measures synchronous navigation work, excluding delayed ink analysis, display refresh and printer output. RGB, cyan, total ink and black canvas snapshots matched.
+- A display-list optimization was rejected after a 12 × 18 imposed sheet differed from the reference. The shipping renderer still replays page content for each strip.
+- UI checks covered measured text, embedded font retention, undo/redo, object duplication, profile matching, process and spot previews, ink coverage, preflight PDF and CSV, forms, verification of signed and altered files, redaction, TIFF layout and digital label imposition on four stock sizes.
+- Linux Electron smoke test opened three PDFs in order, ran English OCR and saved a TIFF with an automated destination. Browser tests also exercised Hindi and Bengali OCR.
+- Run node release/regression.mjs from the application folder for repeatable checks. The optional node release/large-tiff.mjs destination.tiff test needs a new filename and at least 5 GB free.
+
+## Remaining risks and release checks
+
+- Windows installer and portable builds are unsigned. Test install, upgrade, Open With, printing and uninstall on native Windows before deployment. Keep the original PDF and check output at actual size.
+- Check media, output profile, overprint, ink limits, spot colours and BigTIFF support with the intended RIP. The preview and sampled ink estimates cannot certify press output.
+- Lossless TIFF preserves the raster at the chosen DPI. Vector text, live text and spot separations are not preserved as editable PDF objects. Extreme jobs still depend on memory, storage, renderer coordinates and filesystem limits.
+- Searchable OCR output and private working copies can expose source text. Review redacted copies visually. Signature integrity does not establish issuer trust, certificate revocation status or a trusted signing time.
+- This pass did not include a full third-party dependency vulnerability review, long-duration soak tests or independent penetration testing.
+
+## 2.23 UI follow-up
+
+The page navigator previously allocated one button per page. It now renders
+nearby pages and shares a 40-entry preview cache with the organizer. A local
+1,500-page test at 1600 × 720 used six sidebar and eight organizer buttons
+at the tested scroll positions. Tests covered compact mode, first and last
+page jumps, keyboard focus, rotation, and combined JPG, PNG, PDF and TIFF
+preview order. Header, navigation and inspector controls fit tested widths
+of 960, 1070, 1150, 1320 and 1600 CSS pixels. Windows display scaling and
+native accessibility tools still need on-device checks.
+
+## 2.24 thumbnail actions
+Tested a non-contiguous group in the sidebar and a contiguous range in
+Pages. Reopened exported PDFs to verify sequence and rotation. Checked
+batch deletion, undo, extraction, select-all and the last-page guard.
+In a 1,500-page fixture, edge scrolling moved page 3 beyond the initial
+viewport. The repeatable Chromium test is in release/thumbnails.py.

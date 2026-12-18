@@ -1,0 +1,7 @@
+node_modules/
+*.exe
+*.zip
+*.p12
+*.pfx
+.env
+__pycache__/
