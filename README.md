@@ -7,6 +7,7 @@ Omega Press PDF is a free, offline PDF editor for Windows x64. Open PDFs and ima
 ![Selecting pages in Omega Press PDF](docs/workspace.png)
 
 ## Features
+- Use File → Watermark to position, resize and rotate text or image watermarks. Adjust opacity and apply to one page or all pages.
 - Use File for Save As, image-only compression and lossless optimization. Collapse either sidebar for more workspace.
 - Find text across pages with Ctrl+F. Use Enter and Shift+Enter to move between matches.
 - Sign using a PFX file or a Windows certificate provider. Validate a single detached signature and optionally check Windows trust and revocation online. Hardware token testing is pending.

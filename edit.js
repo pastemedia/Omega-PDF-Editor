@@ -184,6 +184,7 @@ function render(fit=false){
  refreshStudio()
  if(search48&&search48.doc!==doc)clearFind48()
  paintFind48()
+ wmDraw()
  if(canvasOn42){buildSurface42();return}
  status('Drag to select a rectangle • '+(dirty?'Unsaved changes':'Ready'))
 }
@@ -288,19 +289,105 @@ c.onpointerup=e=>{
  }
  anchor=null
 }
+import {applyMark} from './watermark.js'
+const wm=$('wmPreview'),art=$('wmArt')
+let wmX=.5,wmY=.5,wmPhoto=null,wmDrag=null,wmRatio=1
+function wmLayout(){
+ for(const id of ['wmAngle','wmWidth','wmOpacity'])$(id+'Out').value=$(id).value+(id==='wmAngle'?'°':'%')
+ if(wm.hidden)return
+ const width=c.width*Number($('wmWidth').value)/100
+ Object.assign(wm.style,{left:wmX*c.width+'px',top:wmY*c.height+'px',width:width+'px',height:width*wmRatio+'px',transform:'translate(-50%,-50%) rotate('+$('wmAngle').value+'deg)'})
+ art.style.opacity=Number($('wmOpacity').value)/100
+}
+function wmDraw(){
+ const image=$('wmKind').selectedIndex===1,text=$('wmText').value.trim()
+ $('wmImage').hidden=!image;$('wmTextRow').hidden=image
+ wm.hidden=!page||tool()!==6||$('editingPanel').hidden||canvasOn42||(image?!wmPhoto:!text)
+ if(wm.hidden)return wmLayout()
+ const ctx=art.getContext('2d')
+ if(image){
+  art.width=wmPhoto.width;art.height=wmPhoto.height
+  ctx.drawImage(wmPhoto,0,0)
+ }else{
+  ctx.font='bold 200px Arial, sans-serif'
+  const length=ctx.measureText(text).width
+  art.width=Math.min(8192,Math.max(1,Math.ceil(length)));art.height=Math.max(1,Math.round(250*art.width/length))
+  ctx.font='bold '+art.height*.8+'px Arial, sans-serif'
+  ctx.fillStyle=$('wmColor').value
+  ctx.fillText(text,0,art.height*.78,art.width)
+ }
+ wmRatio=art.height/art.width
+ wmLayout()
+}
+for(const id of ['wmKind','wmText','wmColor'])$(id).oninput=wmDraw
+for(const id of ['wmAngle','wmWidth','wmOpacity'])$(id).oninput=wmLayout
+$('wmImage').onchange=async()=>{
+ const f=$('wmImage').files[0]
+ wmPhoto?.close();wmPhoto=null;wmDraw()
+ if(!f)return
+ try{
+  if(!['image/png','image/jpeg'].includes(f.type))throw Error()
+  const bitmap=await createImageBitmap(f)
+  if(f!==$('wmImage').files[0]){bitmap.close();return}
+  if(bitmap.width*bitmap.height>32000000||Math.max(bitmap.width,bitmap.height)>16384){bitmap.close();throw Error()}
+  wmPhoto=bitmap
+  const theta=+$('wmAngle').value*Math.PI/180,cos=Math.abs(Math.cos(theta)),sin=Math.abs(Math.sin(theta)),ratio=bitmap.height/bitmap.width
+  $('wmWidth').value=Math.min(+$('wmWidth').value,80/(cos+ratio*sin),80*c.height/c.width/(sin+ratio*cos))
+  wmX=wmY=.5;wmDraw()
+ }catch{status('Choose a valid PNG or JPEG up to 32 megapixels and 16,384 pixels per side.')}
+}
+click('wmCenter',()=>{wmX=wmY=.5;wmLayout()})
+function wmPoint(e){
+ const r=c.getBoundingClientRect()
+ return [e.clientX-r.left,e.clientY-r.top]
+}
+wm.onpointerdown=e=>{
+ if(e.button!==0)return
+ e.preventDefault();e.stopPropagation()
+ const [x,y]=wmPoint(e),dx=x-wmX*c.width,dy=y-wmY*c.height
+ wmDrag={id:e.pointerId,mode:e.target.id,dx,dy,distance:Math.max(1,Math.hypot(dx,dy)),angle:Math.atan2(dy,dx),start:+$('wmAngle').value,width:+$('wmWidth').value}
+ wm.setPointerCapture(e.pointerId)
+}
+wm.onpointermove=e=>{
+ const d=wmDrag
+ if(!d||d.id!==e.pointerId)return
+ const [x,y]=wmPoint(e),dx=x-wmX*c.width,dy=y-wmY*c.height
+ if(d.mode==='wmRotate')$('wmAngle').value=Math.round((d.start+(Math.atan2(dy,dx)-d.angle)*180/Math.PI+900)%360-180)
+ else if(d.mode==='wmResize')$('wmWidth').value=Math.round(d.width*Math.hypot(dx,dy)/d.distance)
+ else{
+  wmX=Math.max(0,Math.min(1,(x-d.dx)/c.width))
+  wmY=Math.max(0,Math.min(1,(y-d.dy)/c.height))
+ }
+ wmLayout()
+}
+wm.onlostpointercapture=()=>{wmDrag=null}
+function commitMark(){
+ if(wm.hidden)throw Error('Enter watermark text or choose an image first.')
+ const text=$('wmText').value.trim(),image=$('wmKind').selectedIndex===1
+ const raster=image||/[^ -~]/.test(text)
+ const bytes=raster?Uint8Array.from(atob(art.toDataURL('image/png').split(',')[1]),ch=>ch.charCodeAt(0)):null
+ const options={x:wmX,y:wmY,width:+$('wmWidth').value/100,angle:+$('wmAngle').value,opacity:+$('wmOpacity').value/100,ratio:wmRatio,text,color:$('wmColor').value,bytes}
+ change(d=>applyMark(d,$('all').checked?order():[idx],options))
+ $('all').checked=false;$('tool').selectedIndex=0;$('tool').onchange()
+ status('Watermark applied · Ctrl+Z to undo')
+}
+
 const tool=()=>$('tool').selectedIndex
 $('tool').onchange=()=>{
  const n=tool()
  reset()
+ $('wmControls').hidden=n!==6
+ if(n===6&&canvasOn42)toggle42(false)
+ wmDraw()
  $('crop45').hidden=n!==0
- $('apply').textContent=n===0?'Crop to selection':'Apply edit'
+ $('apply').textContent=n===0?'Crop to selection':n===6?'Apply watermark':'Apply edit'
  if(n===0)cropFields45()
  $('objects').hidden=n!==9
  if(n===9)listObjects()
- else formatFields([1,2,6].includes(n),[7,8].includes(n))
+ else formatFields([1,2].includes(n),[7,8].includes(n))
 
  $('image').hidden=![3,5].includes(n);$('allLabel').hidden=n!==6
- $('hint').textContent=['Draw a rectangle around the area to keep. Its edges become the new page edges. Use redaction for sensitive content.','Drag a text box. Use a wide box to avoid clipping.','Select one line tightly. Overlapping characters are removed and replaced with new text.','Drag a box for a PNG or JPEG.','Select artwork. Images touching the box and fully enclosed paths are removed.','Select artwork to remove and place a new image in its box.','Centre translucent text across the page.','Drag to draw a rectangle.','Drag to draw an ellipse.','Select an annotation here or click it on the page. Drag a new box or enter dimensions, then apply.'][n]
+ $('hint').textContent=['Draw a rectangle around the area to keep. Its edges become the new page edges. Use redaction for sensitive content.','Drag a text box. Use a wide box to avoid clipping.','Select one line tightly. Overlapping characters are removed and replaced with new text.','Drag a box for a PNG or JPEG.','Select artwork. Images touching the box and fully enclosed paths are removed.','Select artwork to remove and place a new image in its box.','Drag to move. Pull the corner to resize or the round arrow to rotate. Check edges before applying.','Drag to draw a rectangle.','Drag to draw an ellipse.','Select an annotation here or click it on the page. Drag a new box or enter dimensions, then apply.'][n]
 }
 function edit(p,n,img){
  let r=rect
@@ -319,26 +406,23 @@ function edit(p,n,img){
  const shape=p.createAnnotation(n===7?'Square':'Circle')
  shape.setFlags(4);shape.setRect(r);shapeStyle(shape);shape.update();p.update();return
  }
- const pt=+$('pt').value
- if(n===6){
- const [,,w,h]=p.getBounds();r=[0,h/2-pt*.65,w,h/2+pt]
- }
  const a=p.createAnnotation(img?'Stamp':'FreeText')
  a.setFlags(4);a.setRect(r)
  if(img)a.setStampImage(img)
  else{
  textStyle(a)
- if(n===6){a.setOpacity(.24);a.setQuadding(1)}
+
  }
  a.update();p.update()
 }
 click('apply',async()=>{
  if(!doc)return
  const n=tool()
+ if(n===6)return commitMark()
  if(n===0)return applyCrop45()
  if(n===9)return modify(false)
- if(n!==6&&(!rect||rect[2]-rect[0]<2||rect[3]-rect[1]<2))throw Error('Drag a box on the page first.')
- if([1,2,6].includes(n)&&(!$('words').value.trim()||!(+$('pt').value>=1&&+$('pt').value<=500)))throw Error('Enter text and a size from 1 to 500 pt.')
+ if(!rect||rect[2]-rect[0]<2||rect[3]-rect[1]<2)throw Error('Drag a box on the page first.')
+ if([1,2].includes(n)&&(!$('words').value.trim()||!(+$('pt').value>=1&&+$('pt').value<=500)))throw Error('Enter text and a size from 1 to 500 pt.')
  const file=$('image').files[0]
  if([3,5].includes(n)&&!file)throw Error('Choose an image first.')
  if([4,5].includes(n)&&!confirm('Remove whole images touching this selection, including background images?'))return
@@ -349,9 +433,7 @@ click('apply',async()=>{
  let img
  try{
  img=data?new M.Image(new Uint8Array(data)):null
- for(let i=0;i<d.countPages();i++)if(i===idx||n===6&&$('all').checked){
- const p=d.loadPage(i);try{edit(p,n,img)}finally{p.destroy()}
- }
+ const p=d.loadPage(idx);try{edit(p,n,img)}finally{p.destroy()}
  }catch(e){d.destroy();throw e}finally{img?.destroy()}
  redoStack=[];history.push([before,idx]);trimHistory()
  dirty=true;setDoc(d)
@@ -1637,7 +1719,7 @@ function inspector(edit){
  if(document.body.classList.contains("sideFold"))foldSide(false)
  if(!edit&&canvasOn42)toggle42(false)
  $('reviewPanel').hidden=true;$('reviewMode').classList.remove('chosen')
- $('details').hidden=edit;$('editingPanel').hidden=!edit
+ $('details').hidden=edit;$('editingPanel').hidden=!edit;wmDraw()
  $('info').classList.toggle('chosen',!edit);$('modify').classList.toggle('chosen',edit)
 }
 click('info',()=>inspector(false));click('modify',()=>inspector(true))
@@ -2153,7 +2235,7 @@ function refreshReview(){
 click('reviewMode',()=>{
  if(canvasOn42)toggle42(false)
  if(!doc)return
- reset();$('details').hidden=$('editingPanel').hidden=true
+ reset();$('details').hidden=$('editingPanel').hidden=true;wm.hidden=true
  $('info').classList.remove('chosen');$('modify').classList.remove('chosen')
  $('reviewMode').classList.add('chosen');$('reviewPanel').hidden=false
  reviewFields();refreshReview()
@@ -3999,6 +4081,7 @@ function buildSurface42(){
 function toggle42(on){
  if(on&&(!doc||!page))return
  canvasOn42=on
+ wmDraw()
  $('canvasEdit42').setAttribute('aria-pressed',String(on))
  $('canvasEdit42').textContent=on?'Done editing on page':'Edit on page'
  $('canvasTools42').hidden=!on
@@ -4191,6 +4274,7 @@ const fileItems49=[
  },'','Image-only PDF · replaces text and artwork with JPEG pages'],
  ['Optimize PDF…','sparkles','optimize','','Lossless · preserve searchable text and vectors'],
  null,
+ ['Watermark…','ink',()=>{collapse43();if(isSheetOpen47())closeSheet47();inspector(true);$('tool').selectedIndex=6;$('tool').onchange();$('tool').scrollIntoView({block:'nearest'})}],
  ['Document Properties…','infoCircle','propsOpen'],
  ['Export…','save','exportMenu'],
  ['Print…','print',()=>openExport(true),'Ctrl+P'],
