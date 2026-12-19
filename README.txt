@@ -1,4 +1,4 @@
-OMEGA PRESS PDF | Windows x64 | version 3.20
+OMEGA PRESS PDF | Windows x64 | version 3.21
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
@@ -487,3 +487,8 @@ validity, legal identity or eligibility for a specific e-filing portal.
 3.18  Ctrl+F opens live Find. Aa matches case. Enter or F3 moves forward and Shift reverses direction. Escape clears the search. Ctrl+Shift+F shows up to 200 result snippets. MuPDF returns up to 500 highlight rectangles per page. A plus sign flags potentially incomplete counts. Run OCR first on image-only PDFs.
 3.19  File menu. Ctrl+O opens files, Ctrl+S or Ctrl+Shift+S saves as PDF, Ctrl+W closes the active document. Compress PDF creates image-only RGB pages and can increase file size. Optimize PDF keeps text and vectors and compares output size before saving. Keep original signed documents.
 3.20  File > Watermark opens a live preview in Edit. Select text or PNG/JPEG, drag to move, pull the corner to scale, and drag the round arrow to rotate. Width and position are relative to the page. Check clipping on mixed sizes. Choose opacity and optional all pages, then Apply watermark before Save As. Ctrl+Z undoes the application. The applied mark becomes page content. Printable ASCII uses Helvetica Bold. Other text uses an image of the locally rendered lettering. Original page content stays intact.
+
+3.21 | Imposition > Press setup
+Digital starts at 12 x 18 in and 2% extra stock. Offset starts at B2 (700 x 500 mm), 12 mm bottom gripper, a 9 mm CMYK strip and 5% extra. Choosing a preset resets sheet geometry, scaling, back shifts and marks. These are starting points. Confirm your machine margins, gripper, stock and bleed. Custom keeps current dimensions and shows all stock families.
+Compare sheets tests the selected pages in both stock orientations. Picking an option switches to automatic capacity without sheet scaling. Check custom slot sizes and label fitting in preview. Paper area rankings include extra stock and setup sheets. Full-sheet label runs prioritize number up.
+For two-sided cards use Repeat and Pair fronts & backs. Select consecutive front and back designs in pairs and print the PDF duplex at actual size for the stated number of sets. Check registration on a proof first. Advanced controls include flip and back offsets. Paper & run estimate uses your sheet and impression rates in the same currency. Cost excludes setup impressions, plates, finishing and taxes.

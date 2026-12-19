@@ -167,7 +167,7 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <label><input type=checkbox id="erase"> Remove object</label><p id="directNote"></p>
 <div id=actions30><button id="previewChange">Preview</button> <button class="primary" id="commit">Apply</button></div></div></div>
 <p>Supported page content only. Nested forms and complex text are excluded. Removal is not secure redaction.</p></dialog>
-<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.20 · RTX AI</span></footer>
+<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.21 · RTX AI</span></footer>
 <dialog id=combine42>
 <button id=exit42 style="float:right">Close</button>
 <h2>Combine files</h2>
@@ -182,6 +182,16 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <dialog id=sheet class=easy37><button style="float:right" id=closeSheet>Done</button><h2>Print layout <span id=switch37><button id=simple37 aria-pressed=true>Simple</button><button id=pro37 aria-pressed=false>Advanced</button></span></h2>
 <div id=layout33>
 <div id=config33>
+<div id=pressStart51><label>Press setup<select id=press51><option value=custom>Custom</option><option value=digital>Digital</option><option value=offset>Offset</option></select></label><button id=compare51>Compare sheets</button></div>
+<small id=pressHint51></small>
+<article id=choices51 hidden></article>
+<label id=pairRow51 hidden><input type=checkbox id=pair51> Pair fronts &amp; backs (1/2, 3/4…)</label>
+<details id=run51><summary>Paper &amp; run estimate</summary>
+<div><label>Paper GSM<input id=gsm51 type=number min=1 max=3000 placeholder="Optional"></label><label>Setup sheets<input id=makeReady51 type=number min=0 max=100000 value=0></label></div>
+<div><label>Cost per sheet<input id=price51 type=number min=0 step=any placeholder="Optional"></label><label>Cost per side<input id=click51 type=number min=0 step=any placeholder="Optional"></label></div>
+<p id=estimate51></p><button id=runTicket51>Download job ticket</button>
+</details>
+
 <section class=easyOnly37><h3><b>1</b> What are you printing?</h3>
 <section id=choices37></section><p id=help37></p></section>
 <details class="group36"><summary>Job templates</summary><div id=presetGallery aria-label="Visual layout presets"></div>
@@ -318,7 +328,7 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <section class=tbCard><h3>Gang-Run Slot Balancer &amp; T-Cut</h3><div class=inlineRow><input id=tbGangQty value="500,300,150,50" placeholder="Quantities CSV"><label>Slots<input id=tbGangSlots type=number min=1 value=8 style="width:60px"></label><button id=tbCalcGang class=primary>Balance</button></div><pre id=tbGangOut style="font-size:11px;margin:4px 0 0;white-space:pre-wrap;color:var(--ink)"></pre></section>
 </div></dialog>
 <dialog id=aboutDlg style="max-width:560px"><button style="float:right" id=aboutClose>Close</button>
-<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px"><img src="omega.svg" width="52" height="52" alt=""><div><h2 style="margin:0">Omega Press PDF</h2><div id=aboutVersion style="color:var(--minor);font-size:13px">Version 3.20.0 · Offline Desktop Edition</div></div></div>
+<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px"><img src="omega.svg" width="52" height="52" alt=""><div><h2 style="margin:0">Omega Press PDF</h2><div id=aboutVersion style="color:var(--minor);font-size:13px">Version 3.21.0 · Offline Desktop Edition</div></div></div>
 <p style="line-height:1.6">Free, offline PDF reader, editor, and prepress imposition studio for Windows x64. Built with Electron, MuPDF 1.28.6, Tesseract OCR (EN/HI/BN), and <strong>DocEnhanceNet</strong> (NVIDIA RTX 3060 GPU-trained, +10.65 dB PSNR).</p>
 <div id=aboutRuntime style="font-size:12px;color:var(--minor);background:var(--hover);padding:10px;border-radius:10px;margin:10px 0"></div>
 <hr><h3>Updates from GitHub</h3>

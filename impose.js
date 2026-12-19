@@ -12,6 +12,14 @@ function inset([l,b,r,t],s){return [l+s,b+s,r-s,t-s]}
 function inside(a,b){return a[0]>=b[0]-.02&&a[1]>=b[1]-.02&&a[2]<=b[2]+.02&&a[3]<=b[3]+.02}
 // Digital stock uses a symmetric non-printable border. Item sizes are finished sizes.
 export function labelLayout(pages,opt){
+ if(opt.grip||opt.bar){
+  const top=opt.bar?9:0,bottom=opt.grip||0
+  if(opt.bar&&opt.W<100)throw Error('The control strip needs 100 mm width.')
+  const p=labelLayout(pages,{...opt,H:opt.H-top-bottom,bar:false,grip:0})
+  p.my+=top*pt
+  for(const dot of p.dots)dot.y+=bottom*pt
+  return p
+ }
  const {W,H,itemW,itemH,margin,spacing,shape,quantity,packing,fit}=opt
  const bleed=opt.bleed
  const vertical=opt.spacingY??spacing
@@ -141,7 +149,11 @@ export function layout(src,opt){
  const grip=(opt.grip||0)*pt
  const bar=opt.bar?9*pt:0
  if(bar&&W<100)throw Error('The control strip requires at least 100 mm of sheet width.')
- const availW=W*pt-mL-mR,availH=H*pt-mT-mB-grip-bar
+ // Paired repeat must register after either physical sheet flip.
+ const reserveX=Math.max(mL,mR)+Math.abs(opt.backShiftX||0)*pt
+ const reserveY=Math.max(mT+bar,mB+grip)+Math.abs(opt.backShiftY||0)*pt
+ const availW=W*pt-(opt.paired?2*reserveX:mL+mR)
+ const availH=H*pt-(opt.paired?2*reserveY:mT+mB+grip+bar)
  if(availW<=0||availH<=0)throw Error('Sheet margins, gripper and control strip leave no printable area.')
  const rawPageW=opt.pageW>0?opt.pageW*pt:0,rawPageH=opt.pageH>0?opt.pageH*pt:0
  const aspect=pages[0].h/pages[0].w
@@ -186,8 +198,8 @@ export function layout(src,opt){
   throw Error('Sheet too small at 100%. Enable "Auto resize pages to fit rows × columns" or check gripper, bleed and marks.'+suggestion)
  }
  if(2*pad>=Math.min(w,h))throw Error('Inner padding is larger than the placed page size.')
- const mx=backupMethod==='work-turn'?(W*pt-cols*w-(cols-1)*gap)/2:mL+(availW-cols*w-(cols-1)*gap)/2
- const my=backupMethod==='work-tumble'?(H*pt-rows*h-(rows-1)*gapY)/2:bar+mT+(availH-rows*h-(rows-1)*gapY)/2
+ const mx=opt.paired||backupMethod==='work-turn'?(W*pt-cols*w-(cols-1)*gap)/2:mL+(availW-cols*w-(cols-1)*gap)/2
+ const my=opt.paired||backupMethod==='work-tumble'?(H*pt-rows*h-(rows-1)*gapY)/2:bar+mT+(availH-rows*h-(rows-1)*gapY)/2
  const slots=cols*rows,groups=[],depths=[]
  if(book){
   const signature=opt.signature||Math.ceil(n/4)*4
@@ -233,7 +245,8 @@ export function layout(src,opt){
   }
  }
  const copies=opt.copies||1,passes=opt.mode==='repeat'?Math.ceil(copies/slots):copies
- const good=passes*sides.length/(book?2:1)
+ if(opt.paired&&(opt.mode!=='repeat'||n%2))throw Error('Choose complete front/back page pairs for Repeat.')
+ const good=passes*sides.length/(book||opt.paired?2:1)
  const waste=Math.ceil(good*(opt.waste||0)/100)
  const blanks=opt.mode==='repeat'?0:sides.length*slots-n
  const utilisation=100*w*h*slots/(W*H*pt*pt)
@@ -262,7 +275,10 @@ export function sheetCSV(plan,options){
  const lines=['Side,Sheet,Face,Signature,Row,Column,Source_page,Clockwise_degrees,Left_mm,Top_mm,Trim_width_mm,Trim_height_mm,Run_repetitions,Stock_width_mm,Stock_height_mm,Gripper_mm,Control_strip,Bleed_mm,Gap_mm,Marks,Net_sheets,Extra_sheets,Shape,Vertical_gap_mm']
  sides.forEach((side,k)=>side.forEach((index,j)=>{
   const col=j%cols,row=Math.floor(j/cols)
-  lines.push([k+1,options.book?1+Math.floor(k/2):k+1,options.book&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?pages[index].source+1:'Blank',placedAngle(plan,pages[index]),...[...slotOrigin(plan,j),w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect',((plan.gapY??gap)/pt).toFixed(3)].join(','))
+  const back=options.paired&&k%2===1
+  const [left,top]=slotOrigin(plan,j)
+  const xy=back?[left+plan.backShiftX,top+plan.backShiftY]:[left,top]
+  lines.push([k+1,(options.book||options.paired)?1+Math.floor(k/2):k+1,(options.book||options.paired)&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?pages[index].source+1:'Blank',(placedAngle(plan,pages[index])+(back&&plan.duplexShort?180:0))%360,...[...xy,w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect',((plan.gapY??gap)/pt).toFixed(3)].join(','))
  }))
  return lines.join('\r\n')
 }
@@ -322,16 +338,16 @@ export function sheets(src,opt,plan,baked=false){
  const icc=out.addStream(opt.profile.bytes,{N:4,Alternate:'DeviceCMYK'})
  out.getTrailer().get('Root').put('OutputIntents',[{Type:'OutputIntent',S:'GTS_PDFX',OutputConditionIdentifier:out.newString('Custom'),Info:out.newString(opt.profile.name),DestOutputProfile:icc}])
  }else if(!intents.isNull())out.getTrailer().get('Root').put('OutputIntents',map.graftObject(intents))
- for(let sideIdx=0;sideIdx<sides.length;sideIdx++){
- const side=sides[sideIdx]
- const isBack=sideIdx%2===1
+ for(let outputIndex=0;outputIndex<sides.length;outputIndex++){
+ const side=sides[outputIndex],sideIdx=outputIndex+(plan.previewStart||0)
+ const isBack=(book||opt.paired||!opt.mode)&&sideIdx%2===1
  const shiftX=isBack?(plan.backShiftX||0):0
  const shiftY=isBack?(plan.backShiftY||0):0
  const creepDepth=book&&plan.depths?plan.depths[sideIdx]||0:0
  const creepShift=(plan.creepPt||0)*creepDepth
  const res={XObject:{}}
  let content='',cuts=''
- if(isBack&&plan.duplexShort){
+ if(isBack&&plan.duplexShort&&!opt.paired){
   content+='q -1 0 0 -1 '+nums([W,H])+' cm\n'
  }
  side.forEach((i,j)=>{
@@ -345,7 +361,7 @@ export function sheets(src,opt,plan,baked=false){
  if(!pages[i])return
  const {matrix,outer}=pages[i]
  const [a,b,c,e,tx,ty]=matrix
- const rot=placedAngle(plan,pages[i]),sideways=rot%180===90
+ const rot=(placedAngle(plan,pages[i])+(opt.paired&&isBack&&plan.duplexShort?180:0))%360,sideways=rot%180===90
  let m=rot===90?[b,-a,e,-c,ty,pages[i].w-tx]:rot===180?[-a,-b,-c,-e,pages[i].w-tx,pages[i].h-ty]:rot===270?[-b,a,-e,c,pages[i].h-ty,tx]:matrix.slice()
  if(plan.shape){
   const pw=sideways?pages[i].h:pages[i].w,ph=sideways?pages[i].w:pages[i].h
@@ -376,7 +392,7 @@ export function sheets(src,opt,plan,baked=false){
    :''
  content+='q '+clip+nums(m)+' cm /P'+j+' Do Q\n'
  })
- if(isBack&&plan.duplexShort)content+='Q\n'
+ if(isBack&&plan.duplexShort&&!opt.paired)content+='Q\n'
  if(book&&opt.collatingMarks&&isBack){
   const sigIdx=Math.max(0,(plan.groups?.[sideIdx]||1)-1)
   const ch=8*pt,cw=2*pt
@@ -395,9 +411,9 @@ export function sheets(src,opt,plan,baked=false){
  if(opt.slugLine){
   res.Font={...(res.Font||{}),Slug:{Type:'Font',Subtype:'Type1',BaseFont:'Helvetica',Encoding:'WinAnsiEncoding'}}
   const u=opt.unit||'in',uf=u==='in'?1/72:u==='cm'?1/(pt*10):1/pt
-  const face=book?(isBack?'Back':'Front'):'Side '+(sideIdx+1)
+  const face=book||opt.paired?(isBack?'Back':'Front'):'Side '+(sideIdx+1)
   const sig=plan.groups?.[sideIdx]?' Sig '+plan.groups[sideIdx]:''
-  const txt=`Omega Press | Sheet ${book?1+Math.floor(sideIdx/2):sideIdx+1} (${face}${sig}) | ${plan.cols}x${plan.rows} | ${plan.rotation??0}deg | ${(W*uf).toFixed(2)}x${(H*uf).toFixed(2)} ${u}`
+  const txt=`Omega Press | Sheet ${book||opt.paired?1+Math.floor(sideIdx/2):sideIdx+1} (${face}${sig}) | ${plan.cols}x${plan.rows} | ${plan.rotation??0}deg | ${(W*uf).toFixed(2)}x${(H*uf).toFixed(2)} ${u}`
   const safe=txt.replace(/[()\\]/g,'\\$&')
   content+=`q 0 0 0 0.7 k BT /Slug 6 Tf 1 0 0 1 18 6 Tm (${safe}) Tj ET Q\n`
  }

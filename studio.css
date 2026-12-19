@@ -946,3 +946,11 @@ body.empty header #fileBtn49{display:inline-flex!important}
 #wmImage{padding:4px}
 #editingPanel:has(#wmControls:not([hidden])) #clear{display:none}
 @media print{#wmPreview{display:none!important}}
+#sheet #config33 #pressStart51{grid-template-columns:1fr 1.1fr;align-items:end}
+#sheet #config33 #compare51{margin:0;color:var(--blue)}
+#config33 #choices51{max-height:224px;overflow:auto;padding:8px;background:var(--hover);border-radius:10px;font-size:12px}
+#sheet #config33 #choices51 button{width:100%;text-align:left;display:block;margin:6px 0}
+#choices51 small,#pressHint51{display:block;color:var(--minor);margin-top:4px}
+#config33 #estimate51{white-space:pre-line;line-height:1.5;font-variant-numeric:tabular-nums}
+#config33 #pairRow51{display:flex;align-items:center;gap:6px;margin:8px 0}
+#config33 #run51 summary{font-size:13px;font-weight:600;cursor:pointer}
