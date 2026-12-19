@@ -130,7 +130,7 @@ dialog{width:min(900px,92vw);border:none;border-radius:12px;padding:26px;color:#
 <label><input type=checkbox id="erase"> Remove object</label><p id="directNote"></p>
 <div id=actions30><button id="previewChange">Preview</button> <button class="primary" id="commit">Apply</button></div></div></div>
 <p>Supported page content only. Nested forms and complex text are excluded. Removal is not secure redaction.</p></dialog>
-<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.1 · RTX AI</span></footer>
+<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.2 · RTX AI</span></footer>
 <dialog id=combine42>
 <button id=exit42 style="float:right">Close</button>
 <h2>Combine files</h2>
@@ -160,6 +160,12 @@ dialog{width:min(900px,92vw);border:none;border-radius:12px;padding:26px;color:#
 </section>
 <div id=grid33><label>Columns<input type=number id=cols value=2></label><label>Rows<input type=number id=rows value=1></label><label><input id=auto33 type=checkbox> Auto fit</label></div>
 <label id=scaleFitLabel><input id=scaleFit type=checkbox> Auto resize pages to fit rows × columns</label>
+<details id=customBoxPanel><summary style="font-size:12px;font-weight:600;cursor:pointer;margin:6px 0">Custom page size, margins &amp; padding</summary>
+<div><label>Page W (mm)<input id=cellW type=number min=0 step=any placeholder="Auto"></label><label>Page H (mm)<input id=cellH type=number min=0 step=any placeholder="Auto"></label></div>
+<div><label>Margin L<input id=mLeft type=number min=0 step=any placeholder="Auto"></label><label>Margin R<input id=mRight type=number min=0 step=any placeholder="Auto"></label></div>
+<div><label>Margin T<input id=mTop type=number min=0 step=any placeholder="Auto"></label><label>Margin B<input id=mBottom type=number min=0 step=any placeholder="Auto"></label></div>
+<div><label>Padding<input id=cellPad type=number min=0 step=any value=0></label><label>Gap X<input id=gapX type=number min=0 step=any placeholder="Auto"></label><label>Gap Y<input id=gapYGrid type=number min=0 step=any placeholder="= X"></label></div>
+</details>
 <label id=turnLabel33><input type=checkbox id=turn33> Rotate artwork 90° clockwise</label>
 <label id=sigLabel33 hidden>Pages per signature<select id=sig33><option value=0>One booklet</option><option>4</option><option>8</option><option>12</option><option>16</option><option>20</option><option>24</option><option>32</option></select></label>
 <div id=trim33><label>Trim inset<input id=inset type=number placeholder=Auto step=any></label><label>Bleed<input id=bleed type=number value=0 step=any></label></div>
@@ -168,7 +174,7 @@ dialog{width:min(900px,92vw);border:none;border-radius:12px;padding:26px;color:#
 <label><input id=barInk33 type=checkbox> CMYK strip · reserve 9 mm at top</label><label><input id=useIntent type=checkbox> Assign loaded CMYK output intent</label>
 <div><label>Copies per design<input id=copies33 type=number value=1></label><label>Extra stock %<input id=waste33 type=number value=0 step=any></label></div>
 <p id=note33>All dimensions in mm. Auto trim uses TrimBox or CropBox. Bleed requires existing artwork. The gripper is reserved below the layout. The optional strip prints 5 mm patches at 100%, 75%, 50% and 25% for each process ink. Assigning a profile replaces the output intent without converting colours. Annotations and forms flatten. Check the printed proof before production.</p></div>
-<div id=proof33><div id=bar33><button id=prev33 aria-label="Previous side">‹</button><input type=number min=1 value=1 id=side33 aria-label="Sheet side"><span id=count33></span><button id=next33 aria-label="Next side">›</button><button id=render33>Show layout</button><label><input type=checkbox id=guides47> Guides</label><label><input type=checkbox id=ids47> Page IDs</label><select id=zoom47 aria-label="Sheet zoom"><option value=1>Fit sheet</option><option value=1.5>1.5×</option><option value=2>2×</option><option value=3>3×</option><option value=4>4×</option></select></div>
+<div id=proof33><div id=bar33><button id=prev33 aria-label="Previous side">‹</button><input type=number min=1 value=1 id=side33 aria-label="Sheet side"><span id=count33></span><button id=next33 aria-label="Next side">›</button><button id=render33>Show layout</button><button id=arrange47 title="Drag pages on the sheet to swap positions" aria-pressed=true>Arrange</button><button id=resetOrder47 title="Restore automatic page order" hidden>Reset order</button><label><input type=checkbox id=guides47> Guides</label><label><input type=checkbox id=ids47> Page IDs</label><select id=zoom47 aria-label="Sheet zoom"><option value=1>Fit sheet</option><option value=1.5>1.5×</option><option value=2>2×</option><option value=3>3×</option><option value=4>4×</option></select></div>
 <div id=stage47><canvas id=canvas33 aria-label="Sheet preview"></canvas><div id=empty47 hidden></div></div><div id=metrics47></div><div id=caption33></div>
 <div id=plan role=status></div><div id=actions47><button class=primary id=makeSheet>Export sheets</button> <button hidden id=cut34>Cut guides PDF</button> <button id=csv33>Save layout CSV</button></div>
 <p id=guide33></p></div></div>

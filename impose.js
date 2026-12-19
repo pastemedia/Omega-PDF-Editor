@@ -68,6 +68,21 @@ function outline(x,y,w,h,ellipse){
 export function slotOrigin(plan,j){
  return [plan.mx+j%plan.cols*(plan.w+plan.gap),plan.my+Math.floor(j/plan.cols)*(plan.h+(plan.gapY??plan.gap))]
 }
+export function hitTestSlot(plan,sideLength,ptX,ptY){
+ for(let j=0;j<sideLength;j++){
+  const [x,y]=slotOrigin(plan,j)
+  if(ptX>=x&&ptX<=x+plan.w&&ptY>=y&&ptY<=y+plan.h)return j
+ }
+ return -1
+}
+export function swapSlots(plan,sideIndex,fromSlot,toSlot){
+ const side=plan?.sides?.[sideIndex]
+ if(!side||fromSlot===toSlot||fromSlot<0||toSlot<0||fromSlot>=side.length||toSlot>=side.length)return false
+ const tmp=side[fromSlot]
+ side[fromSlot]=side[toSlot]
+ side[toSlot]=tmp
+ return true
+}
 function placement(plan,j,H){
  const [x,top]=slotOrigin(plan,j)
  return [x,H-top-plan.h]
@@ -111,15 +126,27 @@ export function layout(src,opt){
  }
  if(labels)return labelLayout(pages,opt)
  const edge=(bleed+(marks?6:0))*pt
- const gap=book?0:(2*(bleed+(marks?5:0))+(opt.extra||0))*pt
+ const hasMarginOverride=opt.marginLeft!=null||opt.marginRight!=null||opt.marginTop!=null||opt.marginBottom!=null
+ const mL=opt.marginLeft!=null?Math.max(0,opt.marginLeft)*pt:edge
+ const mR=opt.marginRight!=null?Math.max(0,opt.marginRight)*pt:edge
+ const mT=opt.marginTop!=null?Math.max(0,opt.marginTop)*pt:edge
+ const mB=opt.marginBottom!=null?Math.max(0,opt.marginBottom)*pt:edge
+ const baseGap=book?0:(2*(bleed+(marks?5:0))+(opt.extra||0))*pt
+ const gap=book?0:(opt.gapX!=null?Math.max(0,opt.gapX)*pt:baseGap)
+ const gapY=book?0:(opt.gapY!=null?Math.max(0,opt.gapY)*pt:gap)
+ const pad=Math.max(0,(opt.padding||0)*pt)
  const grip=(opt.grip||0)*pt
  const bar=opt.bar?9*pt:0
  if(bar&&W<100)throw Error('The control strip requires at least 100 mm of sheet width.')
- const availW=W*pt-2*edge,availH=H*pt-2*edge-grip-bar
+ const availW=W*pt-mL-mR,availH=H*pt-mT-mB-grip-bar
+ if(availW<=0||availH<=0)throw Error('Sheet margins, gripper and control strip leave no printable area.')
+ const customW=opt.pageW>0?opt.pageW*pt:0,customH=opt.pageH>0?opt.pageH*pt:0
+ const customBox=Boolean(customW&&customH)
  function capacity(turn){
-  const w=turn?pages[0].h:pages[0].w,h=turn?pages[0].w:pages[0].h
-  const fit=(span,length)=>Math.max(0,Math.min(12,Math.floor((span+gap+.01)/(length+gap))))
-  const cols=fit(availW,w),rows=fit(availH,h)
+  const w=customBox?(turn?customH:customW):(turn?pages[0].h:pages[0].w)
+  const h=customBox?(turn?customW:customH):(turn?pages[0].w:pages[0].h)
+  const fit=(span,length,g)=>Math.max(0,Math.min(12,Math.floor((span+g+.01)/(length+g))))
+  const cols=fit(availW,w,gap),rows=fit(availH,h,gapY)
   return {cols,rows,count:cols*rows,w,h,turn}
  }
  const upright=capacity(false),turned=capacity(true)
@@ -131,7 +158,7 @@ export function layout(src,opt){
  let scale=1
  if(opt.scaleToFit){
   if(!cols||!rows)throw Error('Enter at least 1 row and 1 column.')
-  const cellW=(availW-(cols-1)*gap)/cols,cellH=(availH-(rows-1)*gap)/rows
+  const cellW=(availW-(cols-1)*gap)/cols,cellH=(availH-(rows-1)*gapY)/rows
   if(cellW<=0||cellH<=0)throw Error('Sheet too small for the requested rows, columns, margins and gaps.')
   const rawW=w,rawH=h
   scale=Math.min(cellW/rawW,cellH/rawH)
@@ -140,7 +167,9 @@ export function layout(src,opt){
   const suggestion=!book&&best.count?' Best fit: '+best.cols+' × '+best.rows+(best.turn?' rotated.':'.'):''
   throw Error('Sheet too small at 100%. Enable "Auto resize pages to fit rows × columns" or check gripper, bleed and marks.'+suggestion)
  }
- const mx=(W*pt-cols*w-(cols-1)*gap)/2,my=bar+(H*pt-bar-grip-rows*h-(rows-1)*gap)/2
+ if(2*pad>=Math.min(w,h))throw Error('Inner padding is larger than the placed page size.')
+ const mx=mL+(availW-cols*w-(cols-1)*gap)/2
+ const my=bar+mT+(availH-rows*h-(rows-1)*gapY)/2
  const slots=cols*rows,groups=[]
  if(book){
   const signature=opt.signature||Math.ceil(n/4)*4
@@ -164,11 +193,11 @@ export function layout(src,opt){
  const blanks=opt.mode==='repeat'?0:sides.length*slots-n
  const utilisation=100*w*h*slots/(W*H*pt*pt)
  const summary=cols+' × '+rows+' · '+(turn?'90° clockwise':'Upright')+' · '+(scale*100).toFixed(scale===1?0:1)+'% scale · '+sides.length+' sides\n'+
- 'Trim '+(w/pt).toFixed(2)+' × '+(h/pt).toFixed(2)+' mm · '+utilisation.toFixed(1)+'% trim area on a full side · '+blanks+' blank positions\n'+
+ (customBox?'Slot ':'Trim ')+(w/pt).toFixed(2)+' × '+(h/pt).toFixed(2)+' mm'+(pad>0?' · pad '+(pad/pt).toFixed(1)+' mm':'')+(hasMarginOverride?' · custom margins':'')+' · '+utilisation.toFixed(1)+'% area · '+blanks+' blank positions\n'+
  good.toLocaleString()+' net sheets + '+waste.toLocaleString()+' extra = '+(good+waste).toLocaleString()+' sheets'+
  (opt.mode==='repeat'?' · '+(passes*slots-copies)+' surplus per design':'')+'\n'+
  missing+' pages without TrimBox · '+(opt.profile?'Assigning '+opt.profile.name:src.getTrailer().get('Root','OutputIntents').length?'Source output intent retained':'No output intent')
- return {pages,sides,w,h,mx,my,gap,summary,cols,rows,turn,scale,groups,good,waste,passes,blanks}
+ return {pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,scale,groups,good,waste,passes,blanks}
 }
 export function sheetCSV(plan,options){
  const {sides,cols,groups,pages,w,h,mx,my,gap,turn,passes}=plan
@@ -250,8 +279,13 @@ export function sheets(src,opt,plan,baked=false){
   const scale=opt.fit==='contain'?Math.min(w/pw,h/ph):Math.max((w+2*d)/pw,(h+2*d)/ph)
   m=m.map(v=>v*scale)
   m[4]+=(w-pw*scale)/2;m[5]+=(h-ph*scale)/2
- }else if(plan.scale&&plan.scale!==1){
-  m=m.map(v=>v*plan.scale)
+ }else if(plan.customBox||(plan.pad||0)>0||(plan.scale&&plan.scale!==1)){
+  const pw=turn?pages[i].h:pages[i].w,ph=turn?pages[i].w:pages[i].h
+  const pad=plan.pad||0
+  const innerW=Math.max(1,w-2*pad),innerH=Math.max(1,h-2*pad)
+  const s=Math.min(innerW/pw,innerH/ph)
+  m=m.map(v=>v*s)
+  m[4]+=(w-pw*s)/2;m[5]+=(h-ph*s)/2
  }
  m[4]+=x;m[5]+=y
  if(!cache.has(i))cache.set(i,form(out,map,src.findPage(pages[i].source),outer))

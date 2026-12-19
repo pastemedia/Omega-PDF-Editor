@@ -10,7 +10,7 @@ import {
 } from '../reader.js'
 import {annotate,deleteBookmark} from '../review.js'
 import {enhanceGrayBytes,runEnhanceGray,setEnhanceModel} from '../enhance.js'
-import {layout,sheets} from '../impose.js'
+import {layout,sheets,hitTestSlot,swapSlots,slotOrigin} from '../impose.js'
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 
@@ -168,5 +168,65 @@ function makeSamplePDF(){
   const bookPlan=layout(d,bookOpt)
   assert.ok(bookPlan.scale>0&&bookPlan.scale<1,'Expected booklet auto-resize scale < 1')
   console.log(`Imposition auto-resize passed (grid 4x4 scale=${(plan.scale*100).toFixed(1)}%, booklet scale=${(bookPlan.scale*100).toFixed(1)}%).`)
+ }finally{d.destroy()}
+}
+
+// 8. Custom Page Size Inside Imposition Sheet, Margins, Padding & Independent Gaps
+{
+ const d=makeSamplePDF()
+ try{
+  const opt={
+   mode:'grid',book:false,auto:false,scaleToFit:false,turn:false,
+   cols:2,rows:2,W:300,H:400,
+   pageW:100,pageH:140,
+   marginLeft:15,marginRight:15,marginTop:20,marginBottom:20,
+   padding:5,gapX:12,gapY:18,
+   bleed:0,trim:null,marks:true,grip:0,extra:0,copies:1,waste:0,bar:false
+  }
+  const plan=layout(d,opt)
+  assert.equal(plan.customBox,true)
+  assert.equal(plan.cols,2)
+  assert.equal(plan.rows,2)
+  assert.ok(Math.abs(plan.w-(100*72/25.4))<0.05)
+  assert.ok(Math.abs(plan.h-(140*72/25.4))<0.05)
+  assert.ok(Math.abs(plan.gap-(12*72/25.4))<0.05)
+  assert.ok(Math.abs(plan.gapY-(18*72/25.4))<0.05)
+  assert.ok(Math.abs(plan.pad-(5*72/25.4))<0.05)
+  assert.ok(plan.summary.includes('Slot 100.00 × 140.00 mm'))
+  assert.ok(plan.summary.includes('pad 5.0 mm'))
+  assert.ok(plan.summary.includes('custom margins'))
+  const outBytes=sheets(d,opt,plan)
+  const outDoc=M.Document.openDocument(outBytes,'application/pdf')
+  assert.equal(outDoc.countPages(),1)
+  outDoc.destroy()
+  // Guard: padding >= half slot dimension throws
+  assert.throws(()=>layout(d,{...opt,padding:60}),/padding is larger/i)
+  console.log('Custom imposition page size, margins, padding and gaps passed.')
+ }finally{d.destroy()}
+}
+
+// 9. Imposition Drag-and-Drop Slot Hit-Testing & Swapping
+{
+ const d=makeSamplePDF()
+ try{
+  const opt={
+   mode:'grid',book:false,auto:false,scaleToFit:true,turn:false,
+   cols:2,rows:1,W:420,H:297,bleed:0,trim:null,marks:false,grip:0,extra:0,copies:1,waste:0,bar:false
+  }
+  const plan=layout(d,opt)
+  assert.deepEqual(plan.sides[0],[0,1])
+  const [x0,y0]=slotOrigin(plan,0),[x1,y1]=slotOrigin(plan,1)
+  assert.equal(hitTestSlot(plan,2,x0+10,y0+10),0)
+  assert.equal(hitTestSlot(plan,2,x1+10,y1+10),1)
+  assert.equal(hitTestSlot(plan,2,-5,-5),-1)
+  assert.equal(swapSlots(plan,0,0,1),true)
+  assert.deepEqual(plan.sides[0],[1,0])
+  assert.equal(swapSlots(plan,0,0,0),false)
+  assert.equal(swapSlots(plan,0,0,99),false)
+  const outBytes=sheets(d,opt,plan)
+  const outDoc=M.Document.openDocument(outBytes,'application/pdf')
+  assert.equal(outDoc.countPages(),1)
+  outDoc.destroy()
+  console.log('Imposition drag-and-drop hitTestSlot and swapSlots passed.')
  }finally{d.destroy()}
 }

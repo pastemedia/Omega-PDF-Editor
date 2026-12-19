@@ -859,7 +859,7 @@ click('flat28',()=>exportProof(false,true))
 click('plates',()=>exportProof(true))
 click('cmykPDF',()=>exportProof(false))
 
-import {layout,sheets,sheetCSV,cutGuides,slotOrigin,labelLayout} from './impose.js'
+import {layout,sheets,sheetCSV,cutGuides,slotOrigin,labelLayout,hitTestSlot,swapSlots} from './impose.js'
 let sheetJob,sideIndex=0
 function sheetPlan(){
  $('stocks47').hidden=true
@@ -871,6 +871,7 @@ function sheetPlan(){
  $('copies33').parentElement.hidden=digital&&$('pack34').value==='full'
  $('grid33').hidden=$('turnLabel33').hidden=$('extraLabel33').hidden=book||digital
  $('scaleFitLabel').hidden=digital
+ $('customBoxPanel').hidden=digital
  $('sigLabel33').hidden=!book
  $('cols').disabled=$('rows').disabled=$('turn33').disabled=auto||book
  $('guide33').textContent=({
@@ -892,7 +893,7 @@ function sheetPlan(){
    orientation:$('orient34').value,margin:number('margin34',0,500),spacing:number('space34',0,500),spacingY:$('gapY47').value===''?undefined:number('gapY47',0,500),bleed:number('bleed34',0,50),
    dots:$('dots35').checked,fit:$('fit34').value,packing:$('pack34').value,quantity:$('pack34').value==='full'?1:number('copies33',1,200000),
    waste:number('waste33',0,100),trim:null,grip:0,marks:false
-   }:{mode,book,auto,scaleToFit:$('scaleFit').checked,bar:$('barInk33').checked,turn:!book&&$('turn33').checked,signature:+$('sig33').value,cols:book||auto?2:number('cols',1,12),rows:book||auto?1:number('rows',1,12),W:number('sw',1,5000),H:number('sh',1,5000),bleed:number('bleed',0,50),trim:$('inset').value===''?null:number('inset',0,1000),marks:$('marks').checked,grip:number('grip33',0,500),extra:book?0:number('extra33',0,500),copies:number('copies33',1,10000000),waste:number('waste33',0,100)}
+   }:{mode,book,auto,scaleToFit:$('scaleFit').checked,pageW:$('cellW').value===''?0:number('cellW',1,5000),pageH:$('cellH').value===''?0:number('cellH',1,5000),marginLeft:$('mLeft').value===''?null:number('mLeft',0,1000),marginRight:$('mRight').value===''?null:number('mRight',0,1000),marginTop:$('mTop').value===''?null:number('mTop',0,1000),marginBottom:$('mBottom').value===''?null:number('mBottom',0,1000),padding:number('cellPad',0,500),gapX:$('gapX').value===''?null:number('gapX',0,500),gapY:$('gapYGrid').value===''?null:number('gapYGrid',0,500),bar:$('barInk33').checked,turn:!book&&$('turn33').checked,signature:+$('sig33').value,cols:book||auto?2:number('cols',1,12),rows:book||auto?1:number('rows',1,12),W:number('sw',1,5000),H:number('sh',1,5000),bleed:number('bleed',0,50),trim:$('inset').value===''?null:number('inset',0,1000),marks:$('marks').checked,grip:number('grip33',0,500),extra:book?0:number('extra33',0,500),copies:number('copies33',1,10000000),waste:number('waste33',0,100)}
   if(digital&&!Number.isInteger(opt.quantity))throw Error("Enter whole copies.")
   if(!digital&&![opt.cols,opt.rows,opt.copies].every(Number.isInteger))throw Error('Use whole rows, columns and copies.')
   if($('useIntent').checked){if(!outputProfile)throw Error('Load a CMYK profile in Print production first.');opt.profile=outputProfile}
@@ -910,31 +911,98 @@ function sheetPlan(){
  return sheetJob
 }
 let artwork47=true,source47=null,timer47,renderKey47,proof47
+let arrangeMode47=true,dragSlot47=null,arrangementDirty47=false
 const stage47=$('stage47'),canvas47=$('canvas33')
 let pan47=null
+function sheetPoint47(e){
+ if(!sheetJob)return [0,0]
+ const box=canvas47.getBoundingClientRect()
+ const W=sheetJob.opt.W/mm,H=sheetJob.opt.H/mm
+ return [(e.clientX-box.left)*W/box.width,(e.clientY-box.top)*H/box.height]
+}
+function drawDragOverlay47(){
+ if(!sheetJob||!dragSlot47)return
+ const {plan,opt}=sheetJob,side=plan.sides[sideIndex]
+ showSideSnapshot47()
+ const g=canvas47.getContext('2d')
+ const W=opt.W/mm,sx=canvas47.width/W
+ g.save();g.scale(sx,sx)
+ for(const [slot,color] of [[dragSlot47.from,'#086bdc'],[dragSlot47.over,'#0d9488']]){
+  if(slot<0||slot>=side.length)continue
+  const [x,y]=slotOrigin(plan,slot)
+  g.fillStyle=slot===dragSlot47.over&&slot!==dragSlot47.from?'rgba(13,148,136,0.22)':'rgba(8,107,220,0.16)'
+  g.strokeStyle=color;g.lineWidth=3/sx
+  g.fillRect(x,y,plan.w,plan.h);g.strokeRect(x,y,plan.w,plan.h)
+ }
+ g.restore()
+}
+let snapshot47=null
+function showSideSnapshot47(){
+ if(snapshot47)canvas47.getContext('2d').putImageData(snapshot47,0,0)
+}
 canvas47.onpointerdown=e=>{
- if(e.button!==0||!e.isPrimary||+$('zoom47').value<=1)return
+ if(e.button!==0||!e.isPrimary||!sheetJob)return
+ if(arrangeMode47){
+  const [ptX,ptY]=sheetPoint47(e)
+  const side=sheetJob.plan.sides[sideIndex]
+  const slot=hitTestSlot(sheetJob.plan,side.length,ptX,ptY)
+  if(slot>=0){
+   canvas47.setPointerCapture(e.pointerId)
+   const g=canvas47.getContext('2d')
+   snapshot47=g.getImageData(0,0,canvas47.width,canvas47.height)
+   dragSlot47={id:e.pointerId,from:slot,over:slot}
+   canvas47.style.cursor='grabbing'
+   drawDragOverlay47()
+   return
+  }
+ }
+ if(+$('zoom47').value<=1)return
  canvas47.setPointerCapture(e.pointerId)
  pan47={id:e.pointerId,x:e.clientX+stage47.scrollLeft,y:e.clientY+stage47.scrollTop}
  canvas47.style.cursor='grabbing'
 }
 canvas47.onpointermove=e=>{
+ if(dragSlot47?.id===e.pointerId&&sheetJob){
+  const [ptX,ptY]=sheetPoint47(e)
+  const side=sheetJob.plan.sides[sideIndex]
+  const over=hitTestSlot(sheetJob.plan,side.length,ptX,ptY)
+  if(over!==dragSlot47.over){dragSlot47.over=over;drawDragOverlay47()}
+  return
+ }
  if(pan47?.id!==e.pointerId)return
  stage47.scrollLeft=pan47.x-e.clientX
  stage47.scrollTop=pan47.y-e.clientY
 }
+canvas47.onpointerup=e=>{
+ if(dragSlot47?.id!==e.pointerId)return
+ const {from,over}=dragSlot47
+ dragSlot47=null;snapshot47=null
+ canvas47.style.cursor=arrangeMode47?'grab':+$('zoom47').value>1?'grab':'default'
+ if(sheetJob&&swapSlots(sheetJob.plan,sideIndex,from,over)){
+  arrangementDirty47=true
+  $('resetOrder47').hidden=false
+  renderKey47=null
+  showSide(sideIndex)
+ }else if(sheetJob){
+  showSide(sideIndex)
+ }
+}
 canvas47.onlostpointercapture=()=>{
- pan47=null
- canvas47.style.cursor=+$('zoom47').value>1?'grab':'default'
+ dragSlot47=null;snapshot47=null;pan47=null
+ canvas47.style.cursor=arrangeMode47||+$('zoom47').value>1?'grab':'default'
 }
 function release47(){
  clearTimeout(timer47)
+ dragSlot47=null;snapshot47=null
  source47?.destroy();source47=null;proof47?.destroy();proof47=null;renderKey47=null
  canvas47.width=canvas47.height=1
 }
 function openSheet47(){
  release47();sideIndex=0;artwork47=true
  $('zoom47').value='1'
+ arrangementDirty47=false;$('resetOrder47').hidden=true
+ $('arrange47').setAttribute('aria-pressed',String(arrangeMode47))
+ $('arrange47').classList.toggle('chosen',arrangeMode47)
  $('scope47').value=selected44.size>1?'selected':'all'
  $('scope47').options[2].textContent='Selected thumbnails ('+selected44.size+')'
  $('scope47').options[1].textContent='Current page ('+(idx+1)+')'
@@ -961,7 +1029,7 @@ function showSide(index,delay=0){
  $('count33').textContent='of '+sides.length
  const real=side.filter(i=>plan.pages[i]).length
  const face=opt.book?'Signature '+groups[sideIndex]+' · Sheet '+(1+Math.floor(sideIndex/2))+' · '+(sideIndex%2?'Back':'Front'):'Side '+(sideIndex+1)
- $('caption33').textContent=face+' · '+real+' of '+plan.rows*plan.cols+' positions used'+($('guides47').checked?' · Pink trim'+(opt.bleed?', dashed blue bleed':'')+' · Preview only':'')
+ $('caption33').textContent=face+' · '+real+' of '+plan.rows*plan.cols+' positions used'+(arrangementDirty47?' · Custom order':'')+($('guides47').checked?' · Pink trim'+(opt.bleed?', dashed blue bleed':'')+' · Preview only':'')
  const area=real*plan.w*plan.h*mm*mm*(plan.shape==='oval'?Math.PI/4:1)
  $('metrics47').textContent=opt.W+' × '+opt.H+' mm   ·   '+(area*100/(opt.W*opt.H)).toFixed(1)+'% finished area   ·   '+(plan.mx*mm).toFixed(1)+' mm left   ·   '+(plan.my*mm).toFixed(1)+' mm top'
  $('empty47').textContent='Preparing sheet…'
@@ -1108,6 +1176,18 @@ $('side33').onchange=()=>showSide($('side33').valueAsNumber-1)
 click('prev33',()=>showSide(sideIndex-1))
 click('next33',()=>showSide(sideIndex+1))
 click('render33',()=>{artwork47=!artwork47;showSide(sideIndex)})
+click('arrange47',()=>{
+ arrangeMode47=!arrangeMode47
+ $('arrange47').setAttribute('aria-pressed',String(arrangeMode47))
+ $('arrange47').classList.toggle('chosen',arrangeMode47)
+ canvas47.style.cursor=arrangeMode47||+$('zoom47').value>1?'grab':'default'
+})
+click('resetOrder47',()=>{
+ arrangementDirty47=false
+ $('resetOrder47').hidden=true
+ renderKey47=null
+ sheetPlan()
+})
 click('csv33',()=>sendFile(sheetCSV(sheetJob.plan,sheetJob.opt),'-layout.csv'))
 $('sheet').onclose=()=>{sheetJob=null;release47()}
 click('closeSheet',()=>$('sheet').close())
