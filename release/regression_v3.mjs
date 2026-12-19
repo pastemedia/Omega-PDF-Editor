@@ -9,7 +9,8 @@ import {
  insertBlankPage,duplicatePage,reversePages,rotateAllPages,applyHeadersFooters
 } from '../reader.js'
 import {annotate,deleteBookmark} from '../review.js'
-import {runEnhanceGray,setEnhanceModel,enhanceGrayBytes} from '../enhance.js'
+import {enhanceGrayBytes,runEnhanceGray,setEnhanceModel} from '../enhance.js'
+import {layout,sheets} from '../impose.js'
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 
@@ -143,4 +144,29 @@ function makeSamplePDF(){
  const fOut=runEnhanceGray(new Float32Array(w*h).fill(0.5),w,h,model)
  assert.ok(fOut.every(v=>v>=0&&v<=1&&Number.isFinite(v)))
  console.log(`DocEnhanceNet offline JS inference passed (bg=${bgMean}, ink=${inkMean}, contrast=${bgMean-inkMean}).`)
+}
+
+// 7. Imposition Auto Resize Pages to Fit Rows x Columns
+{
+ const d=makeSamplePDF()
+ try{
+  // Without scaleToFit: 4x4 A4 pages on A3 should throw
+  assert.throws(()=>layout(d,{mode:'grid',book:false,auto:false,scaleToFit:false,turn:false,cols:4,rows:4,W:297,H:420,bleed:0,trim:null,marks:true,grip:0,extra:0,copies:1,waste:0,bar:false}),/too small at 100%/)
+  // With scaleToFit: should automatically scale down proportionally to fit 4x4 on A3
+  const opt={mode:'grid',book:false,auto:false,scaleToFit:true,turn:false,cols:4,rows:4,W:297,H:420,bleed:0,trim:null,marks:true,grip:0,extra:0,copies:1,waste:0,bar:false}
+  const plan=layout(d,opt)
+  assert.equal(plan.cols,4)
+  assert.equal(plan.rows,4)
+  assert.ok(plan.scale>0&&plan.scale<1,'Expected downscale factor between 0 and 1')
+  assert.ok(plan.summary.includes('% scale'))
+  const outBytes=sheets(d,opt,plan)
+  const outDoc=M.Document.openDocument(outBytes,'application/pdf')
+  assert.equal(outDoc.countPages(),1)
+  outDoc.destroy()
+  // Also test booklet mode with scaleToFit
+  const bookOpt={mode:'book',book:true,auto:false,scaleToFit:true,turn:false,signature:4,cols:2,rows:1,W:297,H:210,bleed:0,trim:null,marks:false,grip:0,extra:0,copies:1,waste:0,bar:false}
+  const bookPlan=layout(d,bookOpt)
+  assert.ok(bookPlan.scale>0&&bookPlan.scale<1,'Expected booklet auto-resize scale < 1')
+  console.log(`Imposition auto-resize passed (grid 4x4 scale=${(plan.scale*100).toFixed(1)}%, booklet scale=${(bookPlan.scale*100).toFixed(1)}%).`)
+ }finally{d.destroy()}
 }

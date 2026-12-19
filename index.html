@@ -130,7 +130,7 @@ dialog{width:min(900px,92vw);border:none;border-radius:12px;padding:26px;color:#
 <label><input type=checkbox id="erase"> Remove object</label><p id="directNote"></p>
 <div id=actions30><button id="previewChange">Preview</button> <button class="primary" id="commit">Apply</button></div></div></div>
 <p>Supported page content only. Nested forms and complex text are excluded. Removal is not secure redaction.</p></dialog>
-<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.0 · RTX AI</span></footer>
+<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.1 · RTX AI</span></footer>
 <dialog id=combine42>
 <button id=exit42 style="float:right">Close</button>
 <h2>Combine files</h2>
@@ -159,6 +159,7 @@ dialog{width:min(900px,92vw);border:none;border-radius:12px;padding:26px;color:#
 <label>Print quantity<select id=pack34><option value=full>One full sheet per design</option><option value=exact>Exact copies · separate designs</option><option value=mix>Exact copies · mix designs</option></select></label>
 </section>
 <div id=grid33><label>Columns<input type=number id=cols value=2></label><label>Rows<input type=number id=rows value=1></label><label><input id=auto33 type=checkbox> Auto fit</label></div>
+<label id=scaleFitLabel><input id=scaleFit type=checkbox> Auto resize pages to fit rows × columns</label>
 <label id=turnLabel33><input type=checkbox id=turn33> Rotate artwork 90° clockwise</label>
 <label id=sigLabel33 hidden>Pages per signature<select id=sig33><option value=0>One booklet</option><option>4</option><option>8</option><option>12</option><option>16</option><option>20</option><option>24</option><option>32</option></select></label>
 <div id=trim33><label>Trim inset<input id=inset type=number placeholder=Auto step=any></label><label>Bleed<input id=bleed type=number value=0 step=any></label></div>

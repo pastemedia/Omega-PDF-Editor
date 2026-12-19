@@ -125,11 +125,20 @@ export function layout(src,opt){
  const upright=capacity(false),turned=capacity(true)
  const best=turned.count>upright.count?turned:upright
  const choice=book?upright:opt.auto?best:opt.turn?turned:upright
- const {w,h,turn}=choice
+ const {turn}=choice
  const cols=book?2:opt.auto?choice.cols:opt.cols,rows=book?1:opt.auto?choice.rows:opt.rows
- if(!cols||!rows||cols>choice.cols||rows>choice.rows){
+ let {w,h}=choice
+ let scale=1
+ if(opt.scaleToFit){
+  if(!cols||!rows)throw Error('Enter at least 1 row and 1 column.')
+  const cellW=(availW-(cols-1)*gap)/cols,cellH=(availH-(rows-1)*gap)/rows
+  if(cellW<=0||cellH<=0)throw Error('Sheet too small for the requested rows, columns, margins and gaps.')
+  const rawW=w,rawH=h
+  scale=Math.min(cellW/rawW,cellH/rawH)
+  w=rawW*scale;h=rawH*scale
+ }else if(!cols||!rows||cols>choice.cols||rows>choice.rows){
   const suggestion=!book&&best.count?' Best fit: '+best.cols+' × '+best.rows+(best.turn?' rotated.':'.'):''
-  throw Error('Sheet too small at 100%. Check gripper, bleed and marks.'+suggestion)
+  throw Error('Sheet too small at 100%. Enable "Auto resize pages to fit rows × columns" or check gripper, bleed and marks.'+suggestion)
  }
  const mx=(W*pt-cols*w-(cols-1)*gap)/2,my=bar+(H*pt-bar-grip-rows*h-(rows-1)*gap)/2
  const slots=cols*rows,groups=[]
@@ -154,12 +163,12 @@ export function layout(src,opt){
  const waste=Math.ceil(good*(opt.waste||0)/100)
  const blanks=opt.mode==='repeat'?0:sides.length*slots-n
  const utilisation=100*w*h*slots/(W*H*pt*pt)
- const summary=cols+' × '+rows+' · '+(turn?'90° clockwise':'Upright')+' · 100% scale · '+sides.length+' sides\n'+
+ const summary=cols+' × '+rows+' · '+(turn?'90° clockwise':'Upright')+' · '+(scale*100).toFixed(scale===1?0:1)+'% scale · '+sides.length+' sides\n'+
  'Trim '+(w/pt).toFixed(2)+' × '+(h/pt).toFixed(2)+' mm · '+utilisation.toFixed(1)+'% trim area on a full side · '+blanks+' blank positions\n'+
  good.toLocaleString()+' net sheets + '+waste.toLocaleString()+' extra = '+(good+waste).toLocaleString()+' sheets'+
  (opt.mode==='repeat'?' · '+(passes*slots-copies)+' surplus per design':'')+'\n'+
  missing+' pages without TrimBox · '+(opt.profile?'Assigning '+opt.profile.name:src.getTrailer().get('Root','OutputIntents').length?'Source output intent retained':'No output intent')
- return {pages,sides,w,h,mx,my,gap,summary,cols,rows,turn,groups,good,waste,passes,blanks}
+ return {pages,sides,w,h,mx,my,gap,summary,cols,rows,turn,scale,groups,good,waste,passes,blanks}
 }
 export function sheetCSV(plan,options){
  const {sides,cols,groups,pages,w,h,mx,my,gap,turn,passes}=plan
@@ -220,6 +229,7 @@ export function sheets(src,opt,plan,baked=false){
  const {pages,sides,w,h,mx,my,gap,cols,turn}=plan,{book,marks}=opt
  const cache=new Map()
  const W=opt.W*pt,H=opt.H*pt,d=opt.bleed*pt
+ const dPlaced=plan.scale&&plan.scale!==1?d*plan.scale:d
  const intents=src.getTrailer().get('Root','OutputIntents')
  if(opt.profile){
  const icc=out.addStream(opt.profile.bytes,{N:4,Alternate:'DeviceCMYK'})
@@ -230,7 +240,7 @@ export function sheets(src,opt,plan,baked=false){
  let content='',cuts=''
  side.forEach((i,j)=>{
  const [x,y]=placement(plan,j,H)
- if(marks)cuts+=marksFor(x,y,w,h,d,book,j)
+ if(marks)cuts+=marksFor(x,y,w,h,dPlaced,book,j)
  if(!pages[i])return
  const {matrix,outer}=pages[i]
  const [a,b,c,e,tx,ty]=matrix
@@ -240,6 +250,8 @@ export function sheets(src,opt,plan,baked=false){
   const scale=opt.fit==='contain'?Math.min(w/pw,h/ph):Math.max((w+2*d)/pw,(h+2*d)/ph)
   m=m.map(v=>v*scale)
   m[4]+=(w-pw*scale)/2;m[5]+=(h-ph*scale)/2
+ }else if(plan.scale&&plan.scale!==1){
+  m=m.map(v=>v*plan.scale)
  }
  m[4]+=x;m[5]+=y
  if(!cache.has(i))cache.set(i,form(out,map,src.findPage(pages[i].source),outer))
@@ -258,7 +270,7 @@ export function sheets(src,opt,plan,baked=false){
  }
  if(opt.bar)content+=controlStrip(W,H)
  const pg=out.addPage([0,0,W,H],0,res,content)
- if(side.length===1&&!plan.shape){const rect=[mx,H-my-h,mx+w,H-my];pg.put('TrimBox',rect);pg.put('BleedBox',inset(rect,-d))}
+ if(side.length===1&&!plan.shape){const rect=[mx,H-my-h,mx+w,H-my];pg.put('TrimBox',rect);pg.put('BleedBox',inset(rect,-dPlaced))}
  out.insertPage(-1,pg)
  }
  const buf=out.saveToBuffer('compress')

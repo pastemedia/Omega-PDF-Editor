@@ -870,6 +870,7 @@ function sheetPlan(){
  for(const id of ['marks','barInk33'])$(id).parentElement.hidden=digital
  $('copies33').parentElement.hidden=digital&&$('pack34').value==='full'
  $('grid33').hidden=$('turnLabel33').hidden=$('extraLabel33').hidden=book||digital
+ $('scaleFitLabel').hidden=digital
  $('sigLabel33').hidden=!book
  $('cols').disabled=$('rows').disabled=$('turn33').disabled=auto||book
  $('guide33').textContent=({
@@ -891,7 +892,7 @@ function sheetPlan(){
    orientation:$('orient34').value,margin:number('margin34',0,500),spacing:number('space34',0,500),spacingY:$('gapY47').value===''?undefined:number('gapY47',0,500),bleed:number('bleed34',0,50),
    dots:$('dots35').checked,fit:$('fit34').value,packing:$('pack34').value,quantity:$('pack34').value==='full'?1:number('copies33',1,200000),
    waste:number('waste33',0,100),trim:null,grip:0,marks:false
-  }:{mode,book,auto,bar:$('barInk33').checked,turn:!book&&$('turn33').checked,signature:+$('sig33').value,cols:book||auto?2:number('cols',1,12),rows:book||auto?1:number('rows',1,12),W:number('sw',1,5000),H:number('sh',1,5000),bleed:number('bleed',0,50),trim:$('inset').value===''?null:number('inset',0,1000),marks:$('marks').checked,grip:number('grip33',0,500),extra:book?0:number('extra33',0,500),copies:number('copies33',1,10000000),waste:number('waste33',0,100)}
+   }:{mode,book,auto,scaleToFit:$('scaleFit').checked,bar:$('barInk33').checked,turn:!book&&$('turn33').checked,signature:+$('sig33').value,cols:book||auto?2:number('cols',1,12),rows:book||auto?1:number('rows',1,12),W:number('sw',1,5000),H:number('sh',1,5000),bleed:number('bleed',0,50),trim:$('inset').value===''?null:number('inset',0,1000),marks:$('marks').checked,grip:number('grip33',0,500),extra:book?0:number('extra33',0,500),copies:number('copies33',1,10000000),waste:number('waste33',0,100)}
   if(digital&&!Number.isInteger(opt.quantity))throw Error("Enter whole copies.")
   if(!digital&&![opt.cols,opt.rows,opt.copies].every(Number.isInteger))throw Error('Use whole rows, columns and copies.')
   if($('useIntent').checked){if(!outputProfile)throw Error('Load a CMYK profile in Print production first.');opt.profile=outputProfile}
