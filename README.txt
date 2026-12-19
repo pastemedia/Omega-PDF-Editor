@@ -1,4 +1,4 @@
-OMEGA PRESS PDF | Windows x64 | version 2.24
+OMEGA PRESS PDF | Windows x64 | version 2.26
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
@@ -375,3 +375,24 @@ Rotate, extract or delete selected pages using the sidebar buttons or
 Pages. Click Extract to new tab to review an extracted copy first.
 At least one page must remain. Close Pages and use Ctrl+Z to undo a batch.
 Extraction keeps the existing rules for redactions and flattened annotations.
+
+2.25 | Crop page and page units
+Choose Edit > Crop page. Drag a rectangle or enter Left, Top, Width and
+Height measured from the visible top-left corner. Centre on page positions
+the rectangle within the current page. Crop to selection makes the rectangle the new
+MediaBox and CropBox and aligns existing print boxes without resampling
+artwork. You can also draw in Inspect and click Crop to selection.
+Content outside the page may still be recovered from PDF streams.
+Use redaction for sensitive content.
+Choose mm, cm or inches in Inspect, Edit or Pages. Changing units updates
+the display and rulers without resizing the PDF. Page units are saved
+locally. Production settings and TIFF export keep their own units.
+To crop several pages, select their thumbnails first and check Apply to
+selected pages. The same offsets and size are used on every selected page.
+If any crop is outside a page the entire operation is cancelled. Ctrl+Z
+undoes a batch. To scale artwork use Pages > Resize proportionally.
+
+2.26 | Page size on hover
+Hover over the page to see its actual width × height in inches, filename
+and page number in the lower-left status bar. The readout uses the current
+visible page after crop or rotation, independent of zoom and ruler units.

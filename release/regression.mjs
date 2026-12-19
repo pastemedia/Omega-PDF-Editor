@@ -243,3 +243,20 @@ import {openInput} from '../import.js'
  src.destroy()
 }
 console.log('JPG, PNG and multipage CMYK TIFF import checks passed.')
+
+import {cropToSelection} from '../crop.js'
+for(const angle of [0,90,180,270]){
+ const source=new M.PDFDocument()
+ source.insertPage(-1,source.addPage([20,30,620,830],angle,{},'0 0 1 rg 0 0 620 830 re f'))
+ const o=source.findPage(0)
+ o.put('CropBox',[30,40,610,820]);o.put('UserUnit',2)
+ o.put('TrimBox',[35,45,605,815]);o.put('BleedBox',[30,40,610,820])
+ const p=source.loadPage(0)
+ cropToSelection(p,[15,25,415,225])
+ const buf=source.saveToBuffer()
+ const reopened=M.Document.openDocument(buf.asUint8Array().slice(),'application/pdf')
+ const result=reopened.loadPage(0)
+ for(const key of ['MediaBox','CropBox','TrimBox','BleedBox'])assert.deepEqual(result.getBounds(key),[0,0,400,200])
+ result.destroy();reopened.destroy();buf.destroy();p.destroy();source.destroy()
+}
+console.log('Selected-area physical page boxes and rotation checks passed.')

@@ -48,3 +48,9 @@ Pages. Reopened exported PDFs to verify sequence and rotation. Checked
 batch deletion, undo, extraction, select-all and the last-page guard.
 In a 1,500-page fixture, edge scrolling moved page 3 beyond the initial
 viewport. The repeatable Chromium test is in release/thumbnails.py.
+
+## 2.25 selected-area cropping
+Verified the new physical MediaBox and CropBox at all four page rotations
+with existing crop offsets and UserUnit scaling. Reopened an interactive
+crop and checked its rendered pixels against the selected colour region.
+The crop defines the page boundary. It is not secure content removal.

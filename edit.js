@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {polish,icon,pageBrowser,fileCards} from './workspace.js'
+import {cropToSelection} from './crop.js'
 import {openInput} from './import.js'
 import {inspect,preview} from './inspect.js'
 import * as M from './node_modules/mupdf/dist/mupdf.js'
@@ -14,8 +15,125 @@ function snapshot(){
  const b=doc.saveToBuffer('compress')
  try{return b.asUint8Array().slice()}finally{b.destroy()}
 }
-function reset(){rect=anchor=null;$('box').hidden=true}
-function size(r){return [(r[2]-r[0]),(r[3]-r[1])].map(x=>(x*25.4/72).toFixed(2)).join(' × ')+' mm'}
+function reset(){rect=anchor=null;$('keep45').hidden=true;$('box').hidden=true}
+// Store exact values in PDF points. Rounded field text is only for display.
+const factors45={mm:72/25.4,cm:72/2.54,in:72}
+let unit45=Object.hasOwn(factors45,localStorage.pageUnit)?localStorage.pageUnit:'mm'
+const inputs45=['cropLeft','cropTop','cropWidth','cropHeight']
+function formatted45(points){
+ return String(+((points/factors45[unit45]).toFixed(unit45==='mm'?3:5)))
+}
+function size(r){
+ return [r[2]-r[0],r[3]-r[1]].map(x=>(x/factors45[unit45]).toFixed(unit45==='mm'?2:3)).join(' × ')+' '+unit45
+}
+function write45(id,points){
+ const input=$(id)
+ input.value=formatted45(points)
+ input.dataset.points=points
+}
+function read45(id){
+ const el=$(id)
+ return el.value===''?NaN:Number(el.dataset.points)
+}
+function cropFields45(){
+ if(!page)return
+ const [x,y,r,b]=rect||page.getBounds()
+ ;[x,y,r-x,b-y].forEach((p,i)=>write45(inputs45[i],p))
+ $('cropNote').textContent=rect?'Selected size · '+size(rect):'Page size · '+size(page.getBounds())
+ $('cropNote').classList.remove('invalid')
+}
+function checkCrop45(p,values){
+ const [x,y,w,h]=values,[,,right,bottom]=p.getBounds()
+ if(!values.every(Number.isFinite)||x<0||y<0||w<1||h<1)throw Error('Use non-negative offsets and at least '+formatted45(1)+' '+unit45+' per side.')
+ if(x+w>right+.01||y+h>bottom+.01)throw Error('Crop extends outside the page.')
+ return [x,y,Math.min(right,x+w),Math.min(bottom,y+h)]
+}
+function preview45(center=false){
+ if(!page)return
+ try{
+  const values=inputs45.map(read45)
+  if(center){
+   const [,,w,h]=page.getBounds()
+   values[0]=Math.max(0,(w-values[2])/2);values[1]=Math.max(0,(h-values[3])/2)
+   if(values.every(Number.isFinite)){write45('cropLeft',values[0]);write45('cropTop',values[1])}
+  }
+  rect=checkCrop45(page,values)
+  const [x,y,r,b]=rect
+  $('keep45').hidden=false
+  $('box').hidden=false
+  Object.assign($('box').style,{left:x*z+'px',top:y*z+'px',width:(r-x)*z+'px',height:(b-y)*z+'px'})
+  $('cropNote').classList.remove('invalid')
+  $('cropNote').textContent='Selected size · '+size(rect)
+  status('Selection · '+size(rect))
+ }catch(e){
+  rect=null;$('box').hidden=true;$('keep45').hidden=true
+  $('cropNote').classList.add('invalid');$('cropNote').textContent=e.message
+ }
+}
+for(const id of [...inputs45,'width']){
+ $(id).oninput=()=>{
+  $(id).dataset.points=$(id).valueAsNumber*factors45[unit45]
+  if(id!=='width')preview45()
+ }
+}
+function dimensions45(){
+ $('sizes').replaceChildren(...['MediaBox','CropBox','TrimBox','BleedBox'].map(k=>{
+  const line=document.createElement('div'),value=document.createElement('span')
+  value.textContent=size(page.getBounds(k));line.append(k.slice(0,-3),value);return line
+ }))
+}
+const unitMenus=['pageUnit','cropUnit','resizeUnit']
+function syncUnits45(){
+ for(const id of unitMenus)$(id).value=unit45
+ $('rulers').title='Page rulers · '+unit45
+ $('rulers').setAttribute('aria-label',$('rulers').title)
+}
+syncUnits45()
+for(const id of unitMenus)$(id).onchange=()=>{
+ unit45=$(id).value;localStorage.pageUnit=unit45
+ syncUnits45()
+ for(const key of [...inputs45,'width']){
+  const value=read45(key)
+  if(Number.isFinite(value))write45(key,value)
+ }
+ if(!page)return
+ dimensions45();drawRulers()
+ if(panel.open)$('position').textContent='Page '+(idx+1)+' of '+doc.countPages()+' · '+size(page.getBounds())
+ if($('cropNote').classList.contains('invalid')&&tool()===0)preview45()
+ else cropFields45()
+ if(rect)status('Selection · '+size(rect))
+}
+click('cropCenter',()=>preview45(true))
+click('keep45',()=>{
+ if(!rect)return
+ const selected=rect
+ $('tool').selectedIndex=0
+ $('tool').onchange()
+ rect=selected;cropFields45()
+ $('cropMany').checked=false
+ preview45()
+ applyCrop45()
+})
+function applyCrop45(){
+ const ids=$('cropMany').checked&&selected44.size>1?sortedPages():[idx]
+ const values=inputs45.map(read45)
+ if(!rect&&!$('cropNote').classList.contains('invalid')){
+  $('cropNote').textContent='Drag a box or enter a smaller size to crop.'
+  return
+ }
+ try{
+  change(d=>{
+   for(const i of ids){
+    const p=d.loadPage(i)
+    try{cropToSelection(p,checkCrop45(p,values))}
+    catch(e){throw Error('Page '+(i+1)+' · '+e.message)}
+    finally{p.destroy()}
+   }
+  })
+  if(ids.length>1)restorePages(ids)
+  status('Cropped '+ids.length+' page(s) · '+size(page.getBounds())+' · Ctrl+Z to undo')
+ }catch(e){status(e.message);$('cropNote').classList.add('invalid');$('cropNote').textContent=e.message}
+}
 let inkTimer
 function ensureInk(){
  clearTimeout(inkTimer)
@@ -28,13 +146,19 @@ function ensureInk(){
   updatePreview()
  }catch(e){$('peak').textContent='CMYK preview unavailable · '+e.message}
 }
+let displayed45=null
 function render(fit=false){
  $('peakMarker32')?.remove()
  document.querySelectorAll('.hit').forEach(el=>el.remove())
  if(!doc)return
+ const preserveCrop=rect&&tool()===0&&displayed45?.doc===doc&&displayed45.idx===idx
+ displayed45={doc,idx}
  clearTimeout(inkTimer);reset();page?.destroy();pix?.destroy();pix=page=null
  page=doc.loadPage(idx)
  const [x,y,a,b]=page.getBounds(),w=a-x,h=b-y
+ const inches=points=>Number((points/72).toFixed(3))
+ $('inchSize').textContent=inches(w)+' × '+inches(h)+' in'
+ $('inchName').textContent=filename+' · Page '+(idx+1)
  if(fit)z=Math.min((v.clientWidth-54)/w,(v.clientHeight-54)/h)
  z=Math.min(Math.max(.05,z),5,Math.sqrt(10000000/(w*h)),12000/Math.max(w,h))
  if($('channel').selectedIndex){
@@ -52,10 +176,7 @@ function render(fit=false){
   inkTimer=setTimeout(ensureInk,150)
  }
  $('zoom').textContent=Math.round(z*100)+'%';$('num').value=idx+1;$('count').textContent='/ '+doc.countPages()
- $('sizes').replaceChildren(...['MediaBox','CropBox','TrimBox','BleedBox'].map(k=>{
-  const line=document.createElement('div'),value=document.createElement('span')
-  value.textContent=size(page.getBounds(k));line.append(k.slice(0,-3),value);return line
- }))
+ dimensions45();if(preserveCrop)preview45();else cropFields45()
  $('inks').textContent='Point at the page'
  if(tool()===9&&$('reviewPanel').hidden)listObjects()
  refreshStudio()
@@ -100,7 +221,7 @@ async function loadFile(f){
 function go(i){if(doc&&Number.isFinite(i)){idx=Math.min(doc.countPages()-1,Math.max(0,Math.floor(i)));render();v.scrollTop=0}}
 click('prev',()=>go(idx-1));click('next',()=>go(idx+1));$('num').onchange=()=>go(+$('num').value-1)
 click('fit',()=>render(true));click('plus',()=>{z*=1.25;render()});click('minus',()=>{z/=1.25;render()})
-click('clear',reset)
+click('clear',()=>{reset();cropFields45()})
 const point=e=>[Math.max(0,Math.min(c.width,e.offsetX)),Math.max(0,Math.min(c.height,e.offsetY))]
 c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);reset();anchor=point(e)}
 c.onpointermove=e=>{
@@ -117,6 +238,14 @@ c.onpointermove=e=>{
  rect=[l/z,t/z,(l+w)/z,(t+h)/z];status('Selection   '+size(rect))
 }
 c.onpointerup=e=>{
+ if(tool()===0||!$('details').hidden){
+  if(rect){
+   const [,,right,bottom]=page.getBounds()
+   rect[2]=Math.min(right,rect[2]);rect[3]=Math.min(bottom,rect[3])
+  }
+  cropFields45()
+  $('keep45').hidden=!rect||rect[2]-rect[0]<1||rect[3]-rect[1]<1
+ }
  if(tool()===9&&page&&$('reviewPanel').hidden){
  const [x,y]=point(e)
  if(!rect||rect[2]-rect[0]<2||rect[3]-rect[1]<2){
@@ -131,16 +260,19 @@ const tool=()=>$('tool').selectedIndex
 $('tool').onchange=()=>{
  const n=tool()
  reset()
+ $('crop45').hidden=n!==0
+ $('apply').textContent=n===0?'Crop to selection':'Apply edit'
+ if(n===0)cropFields45()
  $('objects').hidden=n!==9
  if(n===9)listObjects()
  else formatFields([1,2,6].includes(n),[7,8].includes(n))
 
  $('image').hidden=![3,5].includes(n);$('allLabel').hidden=n!==6
- $('hint').textContent=['Drag around the area to keep. Cropping hides the margins.','Drag a text box. Use a wide box to avoid clipping.','Select one line tightly. Overlapping characters are removed and replaced with new text.','Drag a box for a PNG or JPEG.','Select artwork. Images touching the box and fully enclosed paths are removed.','Select artwork to remove and place a new image in its box.','Centre translucent text across the page.','Drag to draw a rectangle.','Drag to draw an ellipse.','Select an annotation here or click it on the page. Drag a new box or enter dimensions, then apply.'][n]
+ $('hint').textContent=['Draw a rectangle around the area to keep. Its edges become the new page edges. Use redaction for sensitive content.','Drag a text box. Use a wide box to avoid clipping.','Select one line tightly. Overlapping characters are removed and replaced with new text.','Drag a box for a PNG or JPEG.','Select artwork. Images touching the box and fully enclosed paths are removed.','Select artwork to remove and place a new image in its box.','Centre translucent text across the page.','Drag to draw a rectangle.','Drag to draw an ellipse.','Select an annotation here or click it on the page. Drag a new box or enter dimensions, then apply.'][n]
 }
 function edit(p,n,img){
  let r=rect
- if(n===0){p.setPageBox('CropBox',r);return}
+
  if([2,4,5].includes(n)){
  if(p.getAnnotations().some(a=>a.getType()==='Redact'))throw Error('Resolve existing redactions first.')
  for(const old of p.getAnnotations()){
@@ -171,6 +303,7 @@ function edit(p,n,img){
 click('apply',async()=>{
  if(!doc)return
  const n=tool()
+ if(n===0)return applyCrop45()
  if(n===9)return modify(false)
  if(n!==6&&(!rect||rect[2]-rect[0]<2||rect[3]-rect[1]<2))throw Error('Drag a box on the page first.')
  if([1,2,6].includes(n)&&(!$('words').value.trim()||!(+$('pt').value>=1&&+$('pt').value<=500)))throw Error('Enter text and a size from 1 to 500 pt.')
@@ -341,6 +474,8 @@ function selectionUI(){
  if(selectionDoc!==doc||focus44!==idx)setSelection([idx],idx)
  const n=selected44.size,all=doc.countPages()===n
  $('selected44').textContent=$('amount44').textContent=n+' selected'
+ $('cropBatch').hidden=n<2;$('cropCount').textContent=n
+ if(n<2)$('cropMany').checked=false
  $('bar44').hidden=n<2
  $('delete44').disabled=all
  $('remove').disabled=all
@@ -429,7 +564,7 @@ function organize(){
 
  const n=doc.countPages()
  $('position').textContent='Page '+(idx+1)+' of '+n+'   ·   '+size(page.getBounds())
- $('width').value=(page.getBounds()[2]*25.4/72).toFixed(2)
+ write45('width',page.getBounds()[2])
  selectionUI()
  const ids=sortedPages()
  $('range').value=ranges44(ids)
@@ -453,9 +588,9 @@ action('right',()=>reorderPages(idx,sortedPages().at(-1)+2))
 action('remove',()=>removePages(selected44))
 action('turn',rotateSelection)
 action('resize',()=>{
- const mm=Number($('width').value)
- if(!(mm>=1&&mm<=5000))throw Error('Enter a width from 1 to 5000 mm.')
- const factor=mm*72/25.4/page.getBounds()[2]
+ const width=read45('width')
+ if(!(width>=72/25.4-1e-6&&width<=5000*72/25.4+1e-6))throw Error('Enter a width between '+formatted45(72/25.4)+' and '+formatted45(5000*72/25.4)+' '+unit45+'.')
+ const factor=width/page.getBounds()[2]
  change(d=>{
  const o=d.findPage(idx)
  if(o.get('Annots').length)throw Error('Page contains annotations or links. Flatten or remove them before resizing.')
@@ -973,7 +1108,7 @@ function closeTab(t){
  if(tabs.length)return activate(tabs[Math.min(index,tabs.length-1)])
  history=[];redoStack=[];dirty=false;idx=0;last={};c.width=c.height=0
  $('peak').textContent=$('inks').textContent=$('sizes').textContent=''
- selectionDoc=null;selected44.clear();$('bar44').hidden=true
+ displayed45=null;selectionDoc=null;selected44.clear();$('bar44').hidden=true
  watcher.reset();$('tabs').replaceChildren()
  $('paper').hidden=true;$('start').hidden=false;document.body.classList.add('empty')
  document.title='Omega Press PDF';$('name').textContent='';status('Ready');recentButtons($('resume'),3)
@@ -1039,16 +1174,16 @@ function drawRulers(){
  const g=cv.getContext('2d')
  if(vertical){g.translate(20,0);g.rotate(Math.PI/2)}
  g.fillStyle='#edf0f6';g.fillRect(0,0,len,20);g.fillStyle='#485164';g.font='10px Arial'
- const unit=z/mm,interval=[1,2,5,10,20,50,100,200,500,1000].find(n=>unit*n>=35)||2000
+ const unit=z*factors45[unit45],interval=[.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000].find(n=>unit*n>=35)||Math.ceil(35/unit)
  for(let i=0;i*unit*interval/10<len;i++){
  const x=Math.round(i*unit*interval/10)
  g.fillRect(x,vertical?0:i%10?16:11,1,i%10?4:9)
- if(!(i%10))g.fillText(i*interval/10,x+2,vertical?16:10)
+ if(!(i%10))g.fillText(+(i*interval/10).toFixed(3),x+2,vertical?16:10)
  }
  $('paper').append(cv)
  }
 }
-click('rulers',()=>{$('rulers').classList.toggle('chosen');drawRulers();status('Rulers in mm · drag on the page to measure width and height')})
+click('rulers',()=>{$('rulers').classList.toggle('chosen');drawRulers();status('Rulers in '+unit45+' · drag on the page to measure width and height')})
 click('sidebar',()=>{document.body.classList.toggle('compact');render(true)})
 window.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]'))return
