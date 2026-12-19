@@ -121,8 +121,11 @@ export function layout(src,opt){
  const matrix=({0:[1,0,0,1,-l,-b],90:[0,-1,1,0,-b,r],180:[-1,0,0,-1,r,t],270:[0,1,-1,0,t,-l]})[rot]
  const w=rot%180?t-b:r-l,h=rot%180?r-l:t-b
  if(!matrix||w<=0||h<=0)throw Error('Invalid trim or rotation on page '+(i+1))
- if(!labels&&i&&(Math.abs(w-pages[0].w)>.05||Math.abs(h-pages[0].h)>.05))throw Error('Mixed trim sizes. Check page '+(ids[i]+1)+'.')
- pages.push({w,h,cut,outer,matrix,source:ids[i]})
+ const offset=opt.pageAngles?.[ids[i]]??0
+ if(![0,90,180,270].includes(offset))throw Error('Invalid page rotation.')
+ const mixed=i>0&&(Math.abs(w-pages[0].w)>.05||Math.abs(h-pages[0].h)>.05)
+ if(!labels&&mixed&&!opt.scaleToFit&&!(offset%180&&Math.abs(h-pages[0].w)<=.05&&Math.abs(w-pages[0].h)<=.05))throw Error('Mixed trim sizes. Check page '+(ids[i]+1)+'.')
+ pages.push({w,h,cut,outer,matrix,source:ids[i],offset,mixed})
  }
  if(labels)return labelLayout(pages,opt)
  const edge=(bleed+(marks?6:0))*pt
@@ -244,19 +247,22 @@ export function layout(src,opt){
  if(backupMethod!=='sheetwise')extras.push(backupMethod)
  if(backShiftX||backShiftY)extras.push('duplex '+uFmt(backShiftX)+'/'+uFmt(backShiftY)+' '+unit)
  if(duplexShort)extras.push('short-edge')
- const summary=cols+' × '+rows+' · '+rotLabel+' · '+(scale*100).toFixed(scale===1?0:1)+'% scale · '+sides.length+' sides'+(extras.length?' · '+extras.join(' · '):'')+'\n'+
+ const summary=cols+' × '+rows+' · '+rotLabel+' · '+(scale*100).toFixed(scale===1?0:1)+'% scale · '+sides.length+(sides.length===1?' side':' sides')+(extras.length?' · '+extras.join(' · '):'')+'\n'+
  (customBox?'Slot ':'Trim ')+uFmt(w)+' × '+uFmt(h)+' '+unit+(pad>0?' · pad '+uFmt(pad)+' '+unit:'')+(hasMarginOverride?' · custom margins':'')+' · '+utilisation.toFixed(1)+'% area · '+blanks+' blank positions\n'+
  good.toLocaleString()+' net sheets + '+waste.toLocaleString()+' extra = '+(good+waste).toLocaleString()+' sheets'+
  (opt.mode==='repeat'?' · '+(passes*slots-copies)+' surplus per design':'')+'\n'+
  missing+' pages without TrimBox · '+(opt.profile?'Assigning '+opt.profile.name:src.getTrailer().get('Root','OutputIntents').length?'Source output intent retained':'No output intent')
  return {pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,rotation,scale,groups,depths,binding,rtl,creepPt,creepMode,backupMethod,backShiftX,backShiftY,duplexShort,gridOrder,good,waste,passes,blanks}
 }
+function placedAngle(plan,page){
+ return ((plan.rotation??(plan.turn?90:0))+(page?.offset||0))%360
+}
 export function sheetCSV(plan,options){
  const {sides,cols,groups,pages,w,h,mx,my,gap,turn,passes}=plan
  const lines=['Side,Sheet,Face,Signature,Row,Column,Source_page,Clockwise_degrees,Left_mm,Top_mm,Trim_width_mm,Trim_height_mm,Run_repetitions,Stock_width_mm,Stock_height_mm,Gripper_mm,Control_strip,Bleed_mm,Gap_mm,Marks,Net_sheets,Extra_sheets,Shape,Vertical_gap_mm']
  sides.forEach((side,k)=>side.forEach((index,j)=>{
   const col=j%cols,row=Math.floor(j/cols)
-  lines.push([k+1,options.book?1+Math.floor(k/2):k+1,options.book&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?pages[index].source+1:'Blank',plan.rotation??(turn?90:0),...[...slotOrigin(plan,j),w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect',((plan.gapY??gap)/pt).toFixed(3)].join(','))
+  lines.push([k+1,options.book?1+Math.floor(k/2):k+1,options.book&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?pages[index].source+1:'Blank',placedAngle(plan,pages[index]),...[...slotOrigin(plan,j),w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect',((plan.gapY??gap)/pt).toFixed(3)].join(','))
  }))
  return lines.join('\r\n')
 }
@@ -339,15 +345,15 @@ export function sheets(src,opt,plan,baked=false){
  if(!pages[i])return
  const {matrix,outer}=pages[i]
  const [a,b,c,e,tx,ty]=matrix
- const rot=plan.rotation??(turn?90:0)
+ const rot=placedAngle(plan,pages[i]),sideways=rot%180===90
  let m=rot===90?[b,-a,e,-c,ty,pages[i].w-tx]:rot===180?[-a,-b,-c,-e,pages[i].w-tx,pages[i].h-ty]:rot===270?[-b,a,-e,c,pages[i].h-ty,tx]:matrix.slice()
  if(plan.shape){
-  const pw=turn?pages[i].h:pages[i].w,ph=turn?pages[i].w:pages[i].h
+  const pw=sideways?pages[i].h:pages[i].w,ph=sideways?pages[i].w:pages[i].h
   const scale=opt.fit==='contain'?Math.min(w/pw,h/ph):Math.max((w+2*d)/pw,(h+2*d)/ph)
   m=m.map(v=>v*scale)
   m[4]+=(w-pw*scale)/2;m[5]+=(h-ph*scale)/2
- }else if(plan.customBox||(plan.pad||0)>0||(plan.scale&&plan.scale!==1)){
-  const pw=turn?pages[i].h:pages[i].w,ph=turn?pages[i].w:pages[i].h
+ }else if(pages[i].mixed||pages[i].offset%180||plan.customBox||(plan.pad||0)>0||(plan.scale&&plan.scale!==1)){
+  const pw=sideways?pages[i].h:pages[i].w,ph=sideways?pages[i].w:pages[i].h
   const pad=plan.pad||0
   const innerW=Math.max(1,w-2*pad),innerH=Math.max(1,h-2*pad)
   const s=Math.min(innerW/pw,innerH/ph)

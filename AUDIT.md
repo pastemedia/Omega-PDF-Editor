@@ -60,3 +60,8 @@ Regression coverage includes original source IDs on selected pages, independent 
 bleed clearance and mixed label quantities. Preview uses the sheet exporter for artwork.
 Preview resolution is bounded for screen memory. Export retains PDF artwork.
 Windows and physical printer/cutter validation remain outstanding.
+
+## 3.6
+Responsive imposition controls, unit-aware stock comparison and page ranges.
+Test at actual size on your equipment before production. The preview warnings cover
+geometric fill and scaling, not device-specific colour, registration or RIP compatibility.

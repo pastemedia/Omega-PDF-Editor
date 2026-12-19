@@ -1,4 +1,4 @@
-OMEGA PRESS PDF | Windows x64 | version 2.27
+OMEGA PRESS PDF | Windows x64 | version 3.8
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
@@ -402,3 +402,24 @@ Select thumbnails before opening Imposition, or choose all pages or the current 
 Compare stocks for labels, set separate X and Y gaps and inspect the live artwork.
 Zoom and drag to pan. Page IDs and colored trim and bleed overlays are preview only.
 Use the separate cut PDF at actual size. Check registration on a test sheet before production.
+
+3.6 | Imposition
+Choose a layout or open Job templates. Select pages with comma-separated numbers or ranges.
+For labels, Compare stocks ranks exact quantities by paper area including extra sheets.
+Full-sheet jobs rank by capacity. Dimensions use the selected units. Inspect scaling and crop warnings.
+Saved setups are local. Source pages, hand-arranged order and ICC profile are excluded.
+Export PDF for printing, Cut PDF for label contours and Job ticket for a text production record.
+
+3.7 | Simple print layout
+Pick Combine to place different pages together, Repeat to fill a sheet with one page,
+Stickers for labels and cards, Booklet for folding, or Cut & stack for numbered runs.
+Choose paper and pages. Check the artwork, quantity and any warnings, then Save print PDF.
+Choose Custom for your own dimensions. Advanced shows press settings and export options.
+Switching views keeps the same job. Check a sample at actual size before the full run.
+
+3.8 | Pages per sheet and orientation
+In Combine, Repeat or Cut & stack, choose Pages per sheet or a custom grid.
+A fixed count fits artwork to the grid. Booklets use two positions and stickers use finished sizes.
+Click a preview item or type its original page number. Choose Portrait, Landscape or a turn.
+Changes apply to every occurrence of that source page for this layout session.
+Orientation adjusts the artwork within the slot. Check margins and bleed before printing.

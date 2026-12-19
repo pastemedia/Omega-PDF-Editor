@@ -686,9 +686,9 @@ function extract(indices,suffix){
  buf.destroy();link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
  }finally{src.destroy();out.destroy()}
 }
-function pageRange(){
+function pageRange(value=$('range').value){
  const selected=new Set()
- for(const part of $('range').value.split(',')){
+ for(const part of value.split(',')){
  const m=part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/)
  const a=Number(m?.[1]),b=Number(m?.[2]||a)
  if(!(a>=1&&a<=b&&b<=doc.countPages()))throw Error('Enter valid page numbers, for example 1-3, 5.')
@@ -860,26 +860,45 @@ click('plates',()=>exportProof(true))
 click('cmykPDF',()=>exportProof(false))
 
 import {layout,sheets,sheetCSV,cutGuides,slotOrigin,labelLayout,hitTestSlot,swapSlots} from './impose.js'
-let sheetJob,sideIndex=0
+let sheetJob,sideIndex=0,pageAngles38={}
 const imposeFactors={in:25.4,cm:10,mm:1}
 const imposeFieldIds=['sw','sh','iw34','ih34','margin34','space34','gapY47','bleed34','cellW','cellH','mLeft','mRight','mTop','mBottom','cellPad','gapX','gapYGrid','inset','bleed','grip33','extra33','creep33','backShiftX','backShiftY']
-let imposeUnit=Object.hasOwn(imposeFactors,localStorage.imposeUnit)?localStorage.imposeUnit:'in'
+let imposeUnit='in'
 const toMm=v=>v*imposeFactors[imposeUnit]
-const fromMm=v=>+(v/imposeFactors[imposeUnit]).toFixed(imposeUnit==='mm'?2:3)
+const fromMm=v=>+(v/imposeFactors[imposeUnit]).toFixed(4)
+const exact36=new Map()
+function write36(id,value){
+ $(id).value=fromMm(value)
+ exact36.set(id,{text:$(id).value,mm:value})
+}
+function read36(id){
+ const stored=exact36.get(id)
+ return stored?.text===$(id).value?stored.mm:toMm($(id).valueAsNumber)
+}
+function swap36(){
+ const w=read36('sw'),h=read36('sh')
+ write36('sw',h);write36('sh',w)
+}
+
 function syncImposeUnit(next){
  if(next===imposeUnit)return
- const oldFactor=imposeFactors[imposeUnit],newFactor=imposeFactors[next]
- for(const id of imposeFieldIds){
-  const el=$(id)
-  if(!el||el.value==='')continue
-  const mmVal=el.valueAsNumber*oldFactor
-  if(Number.isFinite(mmVal))el.value=+(mmVal/newFactor).toFixed(next==='mm'?2:3)
- }
+ const values=imposeFieldIds.map(id=>[id,read36(id)])
  imposeUnit=next
+ for(const [id,v] of values)if(Number.isFinite(v))write36(id,v)
  localStorage.imposeUnit=next
  $('imposeUnit').value=next
 }
+syncImposeUnit(Object.hasOwn(imposeFactors,localStorage.imposeUnit)?localStorage.imposeUnit:'in')
+for(const [id,val] of Object.entries({sw:450,sh:320,iw34:50,ih34:30,margin34:5,space34:3}))write36(id,val)
 function sheetPlan(){
+ for(const option of $('preset34').options){
+  if(!option.value)continue
+  const [w,h,shape]=option.value.split(',')
+  option.textContent=fromMm(+w)+(shape==='oval'&&w===h?'':' × '+fromMm(+h))+' '+imposeUnit+(shape==='oval'?' circle':'')
+ }
+ $('rangeBox36').hidden=$('scope47').value!=='range'
+ $('check36').hidden=true
+ const previous=sheetJob
  $('stocks47').hidden=true
  $('imposeUnit').value=imposeUnit
  const mode=$('layout').value,book=mode==='book',auto=!book&&$('auto33').checked
@@ -888,8 +907,10 @@ function sheetPlan(){
  for(const id of ['trim33','gap33','note33'])$(id).hidden=digital
  for(const id of ['marks','barInk33'])$(id).parentElement.hidden=digital
  $('copies33').parentElement.hidden=digital&&$('pack34').value==='full'
+ $('count38').hidden=book||digital
+ $('turnLabel33').hidden=book||digital
  $('grid33').hidden=$('extraLabel33').hidden=book||digital
- $('turnLabel33').hidden=digital
+
  $('scaleFitLabel').hidden=digital
  $('customBoxPanel').hidden=digital
  $('sigLabel33').hidden=$('bookOptPanel').hidden=$('bookProPanel').hidden=!book
@@ -911,7 +932,11 @@ function sheetPlan(){
   if(!(v>=min&&v<=max))throw Error('Check '+($(id).parentElement.firstChild.textContent||id)+' ('+min+'–'+max+').')
   return v
  }
- const dim=(id,minMm,maxMm)=>toMm(number(id,+(minMm/imposeFactors[imposeUnit]).toFixed(3),+(maxMm/imposeFactors[imposeUnit]).toFixed(3)))
+ const dim=(id,min,max)=>{
+  const v=read36(id)
+  if(!Number.isFinite(v)||v<min-1e-7||v>max+1e-7)throw Error('Check '+$(id).parentElement.firstChild.textContent+' ('+fromMm(min)+'–'+fromMm(max)+' '+imposeUnit+').')
+  return +v.toFixed(6)
+ }
  sheetJob=null
  try{
   const opt=digital?{
@@ -923,21 +948,44 @@ function sheetPlan(){
   if(digital&&!Number.isInteger(opt.quantity))throw Error("Enter whole copies.")
   if(!digital&&![opt.cols,opt.rows,opt.copies].every(Number.isInteger))throw Error('Use whole rows, columns and copies.')
   if($('useIntent').checked){if(!outputProfile)throw Error('Load a CMYK profile in Print production first.');opt.profile=outputProfile}
-  opt.ids=$('scope47').value==='current'?[idx]:$('scope47').value==='selected'?sortedPages():order()
+  opt.ids=$('scope47').value==='range'?[...pageRange($('range36').value)]:$('scope47').value==='current'?[idx]:$('scope47').value==='selected'?sortedPages():order()
   if(hasRedactions(opt.ids))throw Error(redactionWarning)
+  opt.pageAngles={...pageAngles38}
   const plan=layout(doc,opt)
   if(auto&&!digital){$('cols').value=plan.cols;$('rows').value=plan.rows;$('pageRot33').value=String(plan.rotation??(plan.turn?90:0));$('turn33').checked=plan.turn}
+  const warnings=[]
+  if(arrangementDirty47){
+   const before=previous?.plan
+   if(before&&previous.opt.mode===mode&&String(previous.opt.ids)===String(opt.ids)&&before.cols===plan.cols&&before.rows===plan.rows&&JSON.stringify({...previous.opt,profile:null,waste:0,unit:'',pageAngles:null})===JSON.stringify({...opt,profile:null,waste:0,unit:'',pageAngles:null})){
+    plan.sides=before.sides;renderKey47=null
+   }else{
+    arrangementDirty47=false;$('resetOrder47').hidden=true
+    warnings.push('Layout changed. Check the new page order.')
+   }
+  }
+  if(digital&&opt.fit==='cover'){
+   const ratio=(opt.itemW+2*opt.bleed)/(opt.itemH+2*opt.bleed)
+   const affected=plan.pages.filter(p=>{const r=p.offset%180?p.h/p.w:p.w/p.h;return Math.min(r/ratio,ratio/r)<0.99})
+   if(affected.length)warnings.push('Fill crops artwork on '+affected.length+' of '+plan.pages.length+' pages. Check edges.')
+  }
+  if(!digital&&plan.pages.some(p=>p.mixed||p.offset%180))warnings.push("Each page fits its slot. Check size and margins.")
+  else if(plan.scale&&Math.abs(plan.scale-1)>0.0001)warnings.push('Artwork scaled to '+(plan.scale*100).toFixed(2)+'%.')
+  $('check36').textContent=warnings.join(' ')
+  $('check36').hidden=!warnings.length
   sheetJob={plan,opt}
   $('plan').textContent=plan.summary+(digital?'':'\nPrint '+plan.passes.toLocaleString()+' set(s) before extra stock.')
   $('side33').max=plan.sides.length
  }catch(e){$('plan').textContent=e.message}
- for(const id of ['makeSheet','csv33','render33','side33','cut34'])$(id).disabled=!sheetJob
+ for(const id of ['makeSheet','csv33','render33','side33','cut34','ticket36'])$(id).disabled=!sheetJob
  $('best47').disabled=!sheetJob
+ const n=+$('cols').value*+$('rows').value
+ $('up38').value=auto?'auto':[...$('up38').options].some(x=>x.value===String(n))?String(n):'custom'
+ refreshEasy37()
  showSide(sideIndex,120)
  return sheetJob
 }
 let artwork47=true,source47=null,timer47,renderKey47,proof47
-let arrangeMode47=true,dragSlot47=null,arrangementDirty47=false
+let arrangeMode47=false,dragSlot47=null,arrangementDirty47=false
 const stage47=$('stage47'),canvas47=$('canvas33')
 let pan47=null
 function sheetPoint47(e){
@@ -1027,12 +1075,16 @@ let imposeOpen47=false
 function isSheetOpen47(){return imposeOpen47}
 function openSheet47(){
  release47();sideIndex=0;artwork47=true
+ pageAngles38={}
+ $('source38').max=doc.countPages()
+ $('source38').value=idx+1
+ syncAngle38()
  $('zoom47').value='1'
  arrangementDirty47=false;$('resetOrder47').hidden=true
  $('arrange47').setAttribute('aria-pressed',String(arrangeMode47))
  $('arrange47').classList.toggle('chosen',arrangeMode47)
  $('scope47').value=selected44.size>1?'selected':'all'
- $('scope47').options[2].textContent='Selected thumbnails ('+selected44.size+')'
+ $('scope47').options[2].textContent='Selected ('+selected44.size+')'
  $('scope47').options[1].textContent='Current page ('+(idx+1)+')'
  imposeOpen47=true
  document.body.classList.add('imposeView')
@@ -1062,13 +1114,16 @@ function showSide(index,delay=0){
  const {opt,plan}=job,{sides,groups}=plan
  sideIndex=Math.max(0,Math.min(sides.length-1,Math.floor(index)||0))
  const side=sides[sideIndex]
+ const actual=side.map(i=>plan.pages[i]).filter(Boolean)
+ if(actual.length&&!actual.some(p=>p.source===+$('source38').value-1))$('source38').value=actual[0].source+1
+ syncAngle38()
  $('side33').value=sideIndex+1
  $('prev33').disabled=sideIndex===0
  $('next33').disabled=sideIndex===sides.length-1
  $('count33').textContent='of '+sides.length
  const real=side.filter(i=>plan.pages[i]).length
  const face=opt.book?'Signature '+groups[sideIndex]+' · Sheet '+(1+Math.floor(sideIndex/2))+' · '+(sideIndex%2?'Back':'Front'):'Side '+(sideIndex+1)
- $('caption33').textContent=face+' · '+real+' of '+plan.rows*plan.cols+' positions used'+(arrangementDirty47?' · Custom order':'')+($('guides47').checked?' · Pink trim'+(opt.bleed?', dashed blue bleed':'')+' · Preview only':'')
+ $('caption33').textContent=($('sheet').classList.contains('easy37')?(opt.book?'Sheet '+(1+Math.floor(sideIndex/2))+(sideIndex%2?' · Back':' · Front'):'Side '+(sideIndex+1)):face)+' · '+real+' of '+plan.rows*plan.cols+' positions used'+(arrangementDirty47?' · Custom order':'')+($('guides47').checked?' · Pink trim'+(opt.bleed?', dashed blue bleed':'')+' · Preview only':'')
  const area=real*plan.w*plan.h*mm*mm*(plan.shape==='oval'?Math.PI/4:1)
  $('metrics47').textContent=fromMm(opt.W)+' × '+fromMm(opt.H)+' '+imposeUnit+'   ·   '+(area*100/(opt.W*opt.H)).toFixed(1)+'% finished area   ·   '+fromMm(plan.mx*mm)+' '+imposeUnit+' left   ·   '+fromMm(plan.my*mm)+' '+imposeUnit+' top'
  $('empty47').textContent='Preparing sheet…'
@@ -1146,7 +1201,7 @@ function drawSide47(job,side){
    outline(0);g.strokeStyle='#f91c87';g.stroke()
   }
   if(ids){
-   const label=page?String(page.source+1):'–'
+   const label=page?String(page.source+1)+(page.offset?' ↻'+page.offset+'°':''):'–'
    const fs=Math.min((artwork47?14:24)/scale,h*.45,w/(label.length+1))
    g.font='600 '+fs+'px Arial';g.textAlign='center';g.textBaseline='middle'
    if(artwork47){
@@ -1175,10 +1230,12 @@ function stockChoices47(){
   if(best)choices.push(best)
  }
  box.replaceChildren();box.hidden=false
- box.textContent=choices.length?'Capacity per side · select a stock':'No compatible stock'
- for(const {W,H,name,slots,candidate} of choices.sort((a,b)=>b.slots-a.slots)){
+ const full=job.opt.packing==='full'
+ const area=entry=>entry.W*entry.H*(entry.candidate.good+entry.candidate.waste)
+ box.textContent=choices.length?(full?'Most pieces per sheet first':'Least paper first · includes extra stock'):'No compatible stock'
+ for(const {W,H,name,slots,candidate} of choices.sort((a,b)=>full?b.slots-a.slots:area(a)-area(b)||a.candidate.good-b.candidate.good)){
   const b=button(name+(W>H?' landscape':'')+' · '+slots+' up · '+candidate.good+(candidate.good===1?' sheet':' sheets'),()=>{
-   $('sw').value=W;$('sh').value=H;$('stock33').value=W+','+H
+   write36('sw',W);write36('sh',H);$('stock33').value=W+','+H
    sheetPlan()
   })
   box.append(b)
@@ -1190,7 +1247,7 @@ new ResizeObserver(()=>{if(sheetJob&&isSheetOpen47())showSide(sideIndex,80)}).ob
 click('impose',()=>{if(!doc)return status('Open a PDF or image first.');openSheet47()})
 function digitalStock(){
  if($('stock33').value==='450,320'||(!$('stock33').value&&Math.abs(toMm($('sw').valueAsNumber)-450)<1&&Math.abs(toMm($('sh').valueAsNumber)-320)<1)){
-  $('stock33').value='304.8,457.2';$('sw').value=fromMm(304.8);$('sh').value=fromMm(457.2)
+  $('stock33').value='304.8,457.2';write36('sw',304.8);write36('sh',457.2)
  }
 }
 click('digital34',()=>{
@@ -1199,11 +1256,32 @@ click('digital34',()=>{
 })
 click('cut34',()=>sendFile(cutGuides(sheetJob.opt,sheetJob.plan),'-cut-guides.pdf'))
 $('config33').oninput=e=>{
+ if(e.target.id==='up38'){
+  const value=e.target.value
+  $('auto33').checked=value==='auto'
+  if(value==='custom'){
+   $('cols').disabled=$('rows').disabled=false
+   $('cols').focus();$('cols').select()
+   return
+  }
+  if(value!=='auto'){
+   const n=Number(value)
+   let a=Math.floor(Math.sqrt(n))
+   while(n%a)a--
+   const wide=+$('sw').value>+$('sh').value
+   $('cols').value=wide?n/a:a
+   $('rows').value=wide?a:n/a
+   $('scaleFit').checked=true
+  }else $('scaleFit').checked=false
+  sideIndex=0;sheetPlan();return
+ }
+ exact36.delete(e.target.id)
+ if(['name36','list36','jobPreset'].includes(e.target.id))return
  if(e.target.id==='imposeUnit'){syncImposeUnit(e.target.value);sheetPlan();return}
  if(e.target.id==='sheetOrient'){
   const w=$('sw').valueAsNumber,h=$('sh').valueAsNumber
   if((e.target.value==='portrait'&&w>h)||(e.target.value==='landscape'&&h>w)){
-   const a=$('sw').value;$('sw').value=$('sh').value;$('sh').value=a;$('stock33').value=''
+   swap36();$('stock33').value=''
   }
   sheetPlan();return
  }
@@ -1212,18 +1290,18 @@ $('config33').oninput=e=>{
  if(e.target.id==='layout'&&e.target.value==='labels')digitalStock()
  if(e.target.id==='preset34'&&e.target.value){
   const [pw,ph,ps]=e.target.value.split(',')
-  $('iw34').value=fromMm(Number(pw));$('ih34').value=fromMm(Number(ph));$('shape34').value=ps
+  write36('iw34',Number(pw));write36('ih34',Number(ph));$('shape34').value=ps
  }
  if(['iw34','ih34','shape34'].includes(e.target.id))$('preset34').value=''
  if(e.target.id==='stock33'&&e.target.value){
   const [sw,sh]=e.target.value.split(',')
-  $('sw').value=fromMm(Number(sw));$('sh').value=fromMm(Number(sh))
+  write36('sw',Number(sw));write36('sh',Number(sh))
  }
  if(['sw','sh'].includes(e.target.id))$('stock33').value=''
  sheetPlan()
 }
 click('swap33',()=>{
- const a=$('sw').value;$('sw').value=$('sh').value;$('sh').value=a
+ swap36()
  $('stock33').value='';sheetPlan()
 })
 $('side33').onchange=()=>showSide($('side33').valueAsNumber-1)
@@ -1234,6 +1312,7 @@ click('arrange47',()=>{
  arrangeMode47=!arrangeMode47
  $('arrange47').setAttribute('aria-pressed',String(arrangeMode47))
  $('arrange47').classList.toggle('chosen',arrangeMode47)
+ syncAngle38()
  canvas47.style.cursor=arrangeMode47||+$('zoom47').value>1?'grab':'default'
 })
 click('resetOrder47',()=>{
@@ -1241,6 +1320,38 @@ click('resetOrder47',()=>{
  $('resetOrder47').hidden=true
  renderKey47=null
  sheetPlan()
+})
+const setups36=new Map(JSON.parse(localStorage.getItem('omegaSetups36')||'[]'))
+const fields36=[...$('config33').querySelectorAll('select,input')].filter(el=>el.id&&!['up38','jobPreset','scope47','range36','name36','list36','useIntent'].includes(el.id))
+function refresh36(){
+ $('list36').replaceChildren(...Array.from(setups36.keys(),name=>new Option(name,name)))
+ $('remove36').disabled=$('load36').disabled=!setups36.size
+}
+refresh36()
+click('save36',()=>{
+ const name=$('name36').value.trim()
+ if(!name||!sheetJob){$('msg36').textContent='Enter a name and check the sheet.';return}
+ if(setups36.has(name)){$('msg36').textContent='Choose a different name.';return}
+ setups36.set(name,Object.fromEntries(fields36.map(el=>[el.id,el.type==='checkbox'?el.checked:imposeFieldIds.includes(el.id)&&el.value!==''?{mm:read36(el.id)}:el.value])))
+ localStorage.setItem('omegaSetups36',JSON.stringify([...setups36]))
+ refresh36();$('list36').value=name;$('msg36').textContent='Settings saved. Pages, manual order and profiles stay with the document.'
+})
+click('load36',()=>{
+ const prefs=setups36.get($('list36').value)
+ if(!prefs)return
+ syncImposeUnit(prefs.imposeUnit)
+ for(const el of fields36)if(Object.hasOwn(prefs,el.id)){
+  const value=prefs[el.id]
+  if(value?.mm!==undefined)write36(el.id,value.mm)
+  else el[el.type==='checkbox'?'checked':'value']=value
+ }
+ $('jobPreset').value='';syncPresetThumb('')
+ sideIndex=0;sheetPlan();$('config33').scrollTop=0
+})
+click('remove36',()=>{
+ setups36.delete($('list36').value)
+ localStorage.setItem('omegaSetups36',JSON.stringify([...setups36]))
+ refresh36();$('msg36').textContent='Setup removed.'
 })
 click('csv33',()=>sendFile(sheetCSV(sheetJob.plan,sheetJob.opt),'-layout.csv'))
 click('closeSheet',closeSheet47)
@@ -1254,7 +1365,7 @@ click('makeSheet',()=>{
  a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
  a.download=filename.replace(/\.(pdf|jpe?g|png|tiff?|bmp|gif)$/i,'')+(job.opt.book?'-booklet':'-'+job.opt.mode)+'.pdf'
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
- $('plan').textContent+='\nExport requested. Check the saved PDF.'
+ status('Export requested. Check the saved PDF.')
  }catch(e){$('plan').textContent=String(e)}finally{src.destroy()}
 })
 
@@ -2797,7 +2908,7 @@ function applyJobPreset(id){
  if(!p)return
  $('layout').value=p.layout==='poster'?'grid':p.layout
  $('cols').value=p.cols;$('rows').value=p.rows
- $('sw').value=fromMm(p.wIn*25.4);$('sh').value=fromMm(p.hIn*25.4)
+ write36('sw',p.wIn*25.4);write36('sh',p.hIn*25.4)
  $('stock33').value=''
  $('cellW').value=p.pageWIn?fromMm(p.pageWIn*25.4):''
  $('cellH').value=p.pageHIn?fromMm(p.pageHIn*25.4):''
@@ -2806,7 +2917,7 @@ function applyJobPreset(id){
  $('marks').checked=p.marks
  $('scaleFit').checked=p.scaleToFit
  $('binding33').value=p.binding
- $('creep33').value=fromMm(p.creepIn*25.4)
+ write36('creep33',p.creepIn*25.4)
  $('duplexFlip').value=p.duplexFlip
  $('auto33').checked=false
  sideIndex=0;sheetPlan()
@@ -2819,7 +2930,7 @@ click('autoSuggestBtn',()=>{
  $('jobPreset').value=s.preset
  applyJobPreset(s.preset)
  if(s.bestSheet){
-  $('sw').value=fromMm(s.bestSheet.W);$('sh').value=fromMm(s.bestSheet.H)
+  write36('sw',s.bestSheet.W);write36('sh',s.bestSheet.H)
   sheetPlan()
  }
  status(`Smart suggest: ${s.preset} · best sheet ${s.bestSheet?.name||'custom'} (${s.bestSheet?.wastePct??0}% waste)`)
@@ -2831,7 +2942,7 @@ click('leastWasteBtn',()=>{
  try{const [x0,y0,x1,y1]=p.getBounds();wMm=(x1-x0)/mm;hMm=(y1-y0)/mm}finally{p.destroy()}
  const best=suggestBestSheet(wMm,hMm)
  if(!best)return status('No standard press sheet fits this page size.')
- $('sw').value=fromMm(best.W);$('sh').value=fromMm(best.H)
+ write36('sw',best.W);write36('sh',best.H)
  $('cols').value=best.cols;$('rows').value=best.rows
  $('pageRot33').value=best.rotated?'90':'0';$('turn33').checked=best.rotated
  $('stock33').value='';sheetPlan()
@@ -3068,7 +3179,7 @@ click('calcCreepBtn',()=>{
  const sheetCount=Math.max(1,Math.ceil(sig/4))
  const kappa=beta>=1.5?0.50:beta<=0.95?0.70:0.65
  const creepMm=computeTotalCreepMm(sheetCount,t,kappa)
- $('creep33').value=fromMm(creepMm)
+ write36('creep33',creepMm)
  sheetPlan()
  status(`Auto creep: ${fromMm(creepMm)} ${imposeUnit} (${sheetCount} sheets, t=${t.toFixed(3)} mm, κ=${kappa})`)
 })
@@ -3105,4 +3216,146 @@ click('tbCalcGang',()=>{
   `Slack: [${r.slack.join(', ')}]`,
   `12×18 optimal: ${dc.best.method} → ${dc.best.yield} up (${dc.efficiencyPct}% yield)`
  ].join('\n')
+})
+
+// A plain-text production record accompanies the exported PDF and placement CSV.
+click('ticket36',()=>{
+ if(!sheetJob)return
+ const {opt:o,plan:p}=sheetJob
+ const unit=o.unit
+ const size=v=>fromMm(v)+' '+unit
+ const lines=['OMEGA PRESS   /   PRODUCTION TICKET',filename,
+  $('layout').selectedOptions[0].textContent,'Pages '+o.ids.map(i=>i+1).join(', '),
+  'Stock '+size(o.W)+' × '+size(o.H),
+  'Paper including extras '+((p.good+p.waste)*o.W*o.H/1e6).toFixed(3)+' m²',
+  p.summary,'PDF sides '+p.sides.length+'   /   Print sets '+p.passes,
+  'Bleed '+size(o.bleed),'Horizontal gap '+size(p.gap*mm)+'   /   Vertical gap '+size((p.gapY??p.gap)*mm)]
+ for(const entry of p.pages.filter(x=>x.offset))lines.push('Page '+(entry.source+1)+' extra rotation '+entry.offset+' degrees clockwise')
+ if(o.mode==='labels')lines.push('Shape '+o.shape+'   /   Artwork '+o.fit,
+  o.dots?'Four 5 mm black registration dots':'No registration dots')
+ else lines.push('Gripper '+size(o.grip),'Marks '+(o.marks?'on':'off')+'   /   CMYK strip '+(o.bar?'on':'off'))
+ if(o.book)lines.push('Binding '+o.binding+'   /   Creep '+size(o.creep),'Flip '+o.duplexFlip+' edge   /   Back shift '+size(o.backShiftX)+', '+size(o.backShiftY))
+ if(!$('check36').hidden)lines.push($('check36').textContent)
+ lines.push('Print at actual size. Verify a proof before the full run.','','SIDE ORDER   /   Source pages')
+ p.sides.forEach((side,i)=>lines.push((i+1)+(o.book?(i%2?' back':' front'):'')+'   |   '+side.map(n=>p.pages[n]?p.pages[n].source+1:'—').join(' ')))
+ sendFile(lines.join('\r\n'),'-job-ticket.txt')
+})
+
+// Both views edit the same job. Switching views never resets a press setting.
+const layouts37=[
+ ['grid','Combine','Place different pages in reading order on each sheet.',[1,2,3,4]],
+ ['repeat','Repeat','Fill a sheet with copies of one page. Each design gets its own sheet.',[1,1,1,1]],
+ ['labels','Stickers','Choose a label, sticker or card size. Each page is a separate design.',[]],
+ ['book','Booklet','Print both sides, then fold down the middle. Blank pages are added as needed.',[4,1]],
+ ['stack','Cut & stack','Cut a stack of sheets into piles, then collect the piles in page order.',[1,4,7,10]]
+]
+for(const [mode,title,help,nums] of layouts37){
+ const btn=document.createElement('button')
+ btn.type='button';btn.dataset.mode=mode;btn.title=help
+ const items=nums.length?nums.map((n,i)=>{
+  const h=nums.length===2?24:11,x=3+i%2*17,y=2+Math.floor(i/2)*13
+  return '<rect x="'+x+'" y="'+y+'" width="15" height="'+h+'" rx="2"/><text x="'+(x+7.5)+'" y="'+(y+h/2+3)+'">'+n+'</text>'
+ }).join(''):[8,20,32].map(x=>'<circle cx="'+x+'" cy="8" r="5"/><circle cx="'+x+'" cy="21" r="5"/>').join('')
+ btn.innerHTML='<svg viewBox="0 0 40 28" aria-hidden="true">'+items+'</svg><span>'+title+'</span>'
+ btn.onclick=()=>{
+  if($('layout').value===mode)return
+  $('layout').value=mode
+  $('layout').dispatchEvent(new Event('input',{bubbles:true}))
+ }
+ $('choices37').append(btn)
+}
+const advanced37=[
+ $('presetGallery').parentElement,$('layout').parentElement,$('customBoxPanel'),$('bookProPanel'),
+ $('prepressPanel'),$('gridOrderLabel'),$('stackBatchLabel'),$('trim33'),$('gap33'),
+ $('color37'),$('csv33'),$('ticket36'),$('plan'),$('arrange47'),
+ $('render33'),$('waste33').parentElement,$('creep33').parentElement,
+ $('space34').parentElement.parentElement,$('bleed34').parentElement,$('orient34').parentElement
+]
+for(const el of advanced37)el.classList.add('advanced37')
+function view37(simple){
+ $('sheet').classList.toggle('easy37',simple)
+ $('simple37').setAttribute('aria-pressed',String(simple))
+ $('pro37').setAttribute('aria-pressed',String(!simple))
+ if(simple&&arrangeMode47)$('arrange47').click()
+ if(simple&&!artwork47)$('render33').click()
+ $('config33').scrollTop=0
+ refreshEasy37()
+ if(isSheetOpen47())showSide(sideIndex)
+}
+click('simple37',()=>view37(true))
+click('pro37',()=>view37(false))
+function refreshEasy37(){
+ const mode=$('layout').value
+ for(const b of $('choices37').children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode))
+ $('copies33').parentElement.firstChild.textContent=mode==='labels'||mode==='repeat'?'Copies per design':'Sets to print'
+ $('help37').textContent=layouts37.find(x=>x[0]===mode)[2]
+ $('sw').parentElement.parentElement.classList.toggle('advanced37',!!$('stock33').value)
+ $('iw34').parentElement.parentElement.classList.toggle('advanced37',!!$('preset34').value)
+ $('shape34').parentElement.classList.toggle('advanced37',!!$('preset34').value)
+ $('fix37').hidden=!!sheetJob
+ $('result37').textContent=''
+ if(!sheetJob){
+  const canFit=mode!=='labels'&&!$('scaleFit').checked&&$('plan').textContent.includes('Sheet too small at 100%')
+  $('fix37').textContent=canFit?'Resize pages to fit this paper':'Review settings in Advanced'
+  $('fix37').onclick=()=>{
+   if(canFit){$('scaleFit').checked=true;sheetPlan()}
+   else view37(false)
+  }
+  return
+ }
+ const {plan:p,opt:o}=sheetJob
+ const total=p.good+p.waste
+ const summary=[p.cols+' across × '+p.rows+' down',total+' sheet'+(total===1?'':'s')+' of paper'+(p.waste?' including '+p.waste+' spare':'')]
+ if(o.book)summary.push('Print both sides')
+ if(o.mode==='labels')summary.push((p.good*p.cols*p.rows-p.blanks).toLocaleString()+' items')
+ if(p.passes>1)summary.push('Print the PDF '+p.passes+' times')
+ if(o.marks)summary.push('Cut marks on')
+ if(arrangementDirty47)summary.push('Custom order')
+ $('result37').textContent=summary.join('  ·  ')
+}
+
+function syncAngle38(){
+ const i=+$('source38').value-1
+ $('angle38').value=String(pageAngles38[i]||0)
+ $('angle38').disabled=!Number.isInteger(i)||i<0||i>=doc.countPages()
+ $('clear38').disabled=!Object.keys(pageAngles38).length
+ const page=sheetJob?.plan.pages.find(x=>x.source===i)
+ for(const id of ['portrait','landscape'])$('angle38').querySelector('[value='+id+']').disabled=!page||page.w===page.h
+ $('hint38').textContent=arrangeMode47?'Swap items is on':'Click artwork to select a page'
+}
+$('source38').oninput=syncAngle38
+$('source38').onchange=()=>{
+ const i=+$('source38').value-1
+ if(!sheetJob)return
+ const p=sheetJob.plan
+ const side=p.sides.findIndex(row=>row.some(j=>p.pages[j]?.source===i))
+ if(side>=0)showSide(side)
+ else{
+  $('angle38').disabled=true
+  $('hint38').textContent='Choose a page in this job'
+ }
+}
+$('angle38').onchange=()=>{
+ const i=+$('source38').value-1
+ if($('angle38').disabled)return
+ let choice=$('angle38').value
+ if(choice==='portrait'||choice==='landscape'){
+  const plan=sheetJob?.plan,page=plan?.pages.find(x=>x.source===i)
+  if(!page){syncAngle38();return}
+  const landscape=plan.turn?page.h>page.w:page.w>page.h
+  choice=landscape===(choice==='landscape')?0:90
+ }
+ if(+choice)pageAngles38[i]=+choice
+ else delete pageAngles38[i]
+ syncAngle38();sheetPlan()
+}
+click('clear38',()=>{pageAngles38={};syncAngle38();sheetPlan()})
+canvas47.addEventListener('click',e=>{
+ if(!sheetJob||arrangeMode47)return
+ const p=sheetJob.plan,row=p.sides[sideIndex]
+ const page=p.pages[row[hitTestSlot(p,row.length,...sheetPoint47(e))]]
+ if(!page)return
+ $('source38').value=page.source+1
+ syncAngle38()
+ $('angle38').focus({preventScroll:true})
 })

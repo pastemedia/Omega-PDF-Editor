@@ -89,6 +89,15 @@ const repeat=layout(stock,{...config,mode:'repeat'})
 assert(repeat.sides.every((side,i)=>side.every(n=>i===n)))
 assert.equal(repeat.good,10*Math.ceil(config.copies/repeat.sides[0].length))
 const single={...config,auto:false,turn:true,cols:1,rows:1}
+for(const angle of [0,90,180,270]){
+ const opts={...single,turn:false,mode:'grid',ids:[2,0],pageAngles:{2:angle}}
+ const imposed=layout(stock,opts)
+ const records=sheetCSV(imposed,opts).trim().split('\n').slice(1)
+ assert.deepEqual(records.map(x=>Number(x.split(',')[7])),[angle,0])
+ const output=M.Document.openDocument(sheets(stock,opts,imposed),'application/pdf')
+ assert.equal(output.countPages(),2)
+ output.destroy()
+}
 const one=layout(stock,single)
 assert.equal(sheetCSV(one,single).split('\n').length,11)
 const result33=M.Document.openDocument(sheets(stock,single,one),'application/pdf')

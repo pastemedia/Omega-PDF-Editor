@@ -49,7 +49,7 @@ export async function recognize(d,pages,notify,language='eng',useAiPreclean=fals
  try{
   if(enhancer){
    const clean=enhancer.fn(pm.getPixels(),pm.getWidth(),pm.getHeight(),enhancer.model)
-   const tmp=new M.Pixmap(M.ColorSpace.DeviceGray,0,0,pm.getWidth(),pm.getHeight(),false)
+   const tmp=new M.Pixmap(M.ColorSpace.DeviceGray,[0,0,pm.getWidth(),pm.getHeight()],false)
    try{tmp.getPixels().set(clean);png=tmp.asPNG()}finally{tmp.destroy()}
   }else png=pm.asPNG()
  }finally{pm.destroy()}
