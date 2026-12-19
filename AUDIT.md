@@ -54,3 +54,9 @@ Verified the new physical MediaBox and CropBox at all four page rotations
 with existing crop offsets and UserUnit scaling. Reopened an interactive
 crop and checked its rendered pixels against the selected colour region.
 The crop defines the page boundary. It is not secure content removal.
+
+## 2.27 imposition
+Regression coverage includes original source IDs on selected pages, independent row pitch,
+bleed clearance and mixed label quantities. Preview uses the sheet exporter for artwork.
+Preview resolution is bounded for screen memory. Export retains PDF artwork.
+Windows and physical printer/cutter validation remain outstanding.

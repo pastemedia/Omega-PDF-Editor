@@ -312,3 +312,32 @@ body:not(.empty):has(#paper:hover):not(:has(dialog[open])) #pageInches{display:f
 #inchSize{font-size:13px;color:var(--ink);font-variant-numeric:tabular-nums}
 #inchName{overflow:hidden;text-overflow:ellipsis}
 #pageInches~#status{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* Imposition workspace */
+#sheet{width:min(1280px,97vw);height:94vh;max-height:94vh;padding:18px 22px;overflow:hidden}
+#sheet h2{height:34px;margin:0 0 10px;line-height:34px}
+#layout33{height:calc(100% - 44px);grid-template-columns:minmax(290px,29%) minmax(0,1fr);gap:16px}
+#config33,#proof33{min-height:0;overflow-y:auto;scrollbar-width:thin}
+#proof33{display:flex;flex-direction:column;position:relative;padding-right:3px}
+#proof33>*{flex-shrink:0}
+#proof33 #stage47{display:flex;flex:1 0 245px;min-height:245px;overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:14px;position:relative;scrollbar-width:thin}
+#stage47 #canvas33{margin:auto;flex:none;background:white;cursor:default;border-radius:0;box-shadow:0 2px 10px #18294530;max-width:none}
+#empty47{margin:auto;padding:20px;color:var(--minor);font-size:14px;max-width:370px;text-align:center;line-height:1.6}
+#bar33{flex-wrap:wrap;gap:7px;font-size:12px}
+#bar33 button,#bar33 input,#bar33 select{padding:6px 9px}
+#bar33 button#render33{margin-left:auto;color:var(--focus);font-weight:600}
+#bar33 label{white-space:nowrap}
+#bar33 input[type=checkbox]{vertical-align:middle}
+#metrics47{padding:10px 4px 3px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+#caption33{padding:4px 5px 9px;text-align:center;font-weight:400}
+#plan{padding:10px 14px;margin-bottom:8px;font-size:12px;line-height:1.4}
+#sheet #guide33,#sheet #note33{font-size:12px;line-height:1.45;margin:10px 0 2px}
+#config33 #stocks47{display:grid;gap:5px;margin:8px 0;font-size:11px}
+#stocks47 button{text-align:left;margin:0;font-size:12px}
+#best47{color:var(--focus);font-weight:600}
+#config33 select,#config33 input{padding:7px 8px}
+#actions47{display:flex;gap:8px;align-items:center}
+#actions47 button{white-space:nowrap}
+#makeSheet{flex:1}
+#sheet #plan:empty{display:none}
+@media(max-height:810px){#sheet #guide33{font-size:11px}#sheet{padding:12px}#bar33{gap:4px}}

@@ -11,20 +11,21 @@ function box(o,key,fallback){
 function inset([l,b,r,t],s){return [l+s,b+s,r-s,t-s]}
 function inside(a,b){return a[0]>=b[0]-.02&&a[1]>=b[1]-.02&&a[2]<=b[2]+.02&&a[3]<=b[3]+.02}
 // Digital stock uses a symmetric non-printable border. Item sizes are finished sizes.
-function labelLayout(pages,opt){
+export function labelLayout(pages,opt){
  const {W,H,itemW,itemH,margin,spacing,shape,quantity,packing,fit}=opt
  const bleed=opt.bleed
- if(spacing<2*bleed)throw Error('Use at least '+(2*bleed)+' mm between cuts for this bleed.')
+ const vertical=opt.spacingY??spacing
+ if(Math.min(spacing,vertical)<2*bleed)throw Error('Use at least '+(2*bleed)+' mm between cuts for this bleed.')
  if(bleed&&fit==='contain')throw Error('Choose Fill and crop to extend artwork into bleed.')
- const gap=spacing*pt,edge=margin+bleed
+ const gap=spacing*pt,gapY=vertical*pt,edge=margin+bleed
  const radius=2.5,clearance=2,reserve=2*radius+clearance
  if(opt.dots&&Math.min(W,H)<2*margin+4*radius+clearance)throw Error('Increase sheet dimensions or reduce the margin for four 5 mm marks.')
  function capacity(turn){
   const w=turn?itemH:itemW,h=turn?itemW:itemH
-  const count=(sheet,size)=>Math.max(0,Math.floor((sheet-2*edge+spacing+1e-6)/(size+spacing)))
+  const count=(sheet,size,space)=>Math.max(0,Math.floor((sheet-2*edge+space+1e-6)/(size+space)))
   function grid(horizontal){
    const inset=opt.dots?reserve*2:0
-   const cols=count(horizontal?W:W-inset,w),rows=count(horizontal?H-inset:H,h)
+   const cols=count(horizontal?W:W-inset,w,spacing),rows=count(horizontal?H-inset:H,h,vertical)
    return {cols,rows,turn,w:w*pt,h:h*pt,slots:cols*rows,horizontal}
   }
   const top=grid(true),side=grid(false)
@@ -34,7 +35,7 @@ function labelLayout(pages,opt){
  const {cols,rows,turn,w,h,slots,horizontal}=opt.orientation==='rotate'||opt.orientation==='auto'&&rotated.slots>normal.slots?rotated:normal
  if(!slots)throw Error('No label fits. Check size, spacing, margins and orientation.')
  if(slots>10000)throw Error('More than 10,000 items per side. Reduce sheet size or increase item size.')
- const mx=(W*pt-cols*w-(cols-1)*gap)/2,my=(H*pt-rows*h-(rows-1)*gap)/2
+ const mx=(W*pt-cols*w-(cols-1)*gap)/2,my=(H*pt-rows*h-(rows-1)*gapY)/2
  const dots=[]
  if(opt.dots){
   const inset=(bleed+radius+clearance)*pt
@@ -57,15 +58,19 @@ function labelLayout(pages,opt){
  const summary=cols+' × '+rows+' · '+slots+' per full sheet · '+(turn?'90° clockwise':'Upright')+'\n'+
   itemW+' × '+itemH+' mm · '+copies+' per design · '+total.toLocaleString()+' items\n'+
   good+' print sheets + '+waste+' extra = '+(good+waste)+' sheets of stock'
- return {pages,sides,w,h,mx,my,gap,dots,summary,cols,rows,turn,groups:[],good,waste,passes:1,blanks:slots*good-total,shape}
+ return {pages,sides,w,h,mx,my,gap,gapY,dots,summary,cols,rows,turn,groups:[],good,waste,passes:1,blanks:slots*good-total,shape}
 }
 function outline(x,y,w,h,ellipse){
  if(!ellipse)return nums([x,y,w,h])+' re '
  const a=w/2,b=h/2,c=x+a,d=y+b,k=.5522847498
  return nums([c+a,d])+' m '+[[a,k*b,k*a,b,0,b],[-k*a,b,-a,k*b,-a,0],[-a,-k*b,-k*a,-b,0,-b],[k*a,-b,a,-k*b,a,0]].map(row=>nums(row.map((v,i)=>v+(i%2?d:c)))+' c').join(' ')+' h '
 }
+export function slotOrigin(plan,j){
+ return [plan.mx+j%plan.cols*(plan.w+plan.gap),plan.my+Math.floor(j/plan.cols)*(plan.h+(plan.gapY??plan.gap))]
+}
 function placement(plan,j,H){
- return [plan.mx+j%plan.cols*(plan.w+plan.gap),H-plan.my-plan.h-Math.floor(j/plan.cols)*(plan.h+plan.gap)]
+ const [x,top]=slotOrigin(plan,j)
+ return [x,H-top-plan.h]
 }
 export function cutGuides(opt,plan){
  const d=new M.PDFDocument(),H=opt.H*pt
@@ -84,23 +89,25 @@ export function cutGuides(opt,plan){
 export function layout(src,opt){
  const {book,bleed,trim,marks,W,H}=opt
  const labels=opt.mode==='labels'
- const n=src.countPages(),pages=[],sides=[]
+ const ids=opt.ids??Array.from({length:src.countPages()},(_,i)=>i)
+ const n=ids.length,pages=[],sides=[]
+ if(!n)throw Error('Select at least one page.')
  let missing=0
  for(let i=0;i<n;i++){
- const o=src.findPage(i),media=box(o,'MediaBox'),crop=box(o,'CropBox',media)
- if(!media||!inside(crop,media))throw Error('Check page '+(i+1)+' media and crop boxes.')
+ const o=src.findPage(ids[i]),media=box(o,'MediaBox'),crop=box(o,'CropBox',media)
+ if(!media||!inside(crop,media))throw Error('Check page '+(ids[i]+1)+' media and crop boxes.')
  if(o.get('UserUnit').asNumber()&&o.get('UserUnit').asNumber()!==1)throw Error('Nonstandard UserUnit on page '+(i+1))
  const explicit=box(o,'TrimBox')
  if(!explicit)missing++
  const cut=trim===null?(explicit||crop):inset(crop,trim*pt)
  const outer=labels?cut:inset(cut,-bleed*pt)
- if(!inside(outer,crop))throw Error('Page '+(i+1)+' lacks space for the requested bleed inside its crop. Reduce bleed or increase trim inset.')
+ if(!inside(outer,crop))throw Error('Page '+(ids[i]+1)+' lacks space for the requested bleed inside its crop. Reduce bleed or increase trim inset.')
  const [l,b,r,t]=cut,rot=((o.getInheritable('Rotate').asNumber()%360)+360)%360
  const matrix=({0:[1,0,0,1,-l,-b],90:[0,-1,1,0,-b,r],180:[-1,0,0,-1,r,t],270:[0,1,-1,0,t,-l]})[rot]
  const w=rot%180?t-b:r-l,h=rot%180?r-l:t-b
  if(!matrix||w<=0||h<=0)throw Error('Invalid trim or rotation on page '+(i+1))
- if(!labels&&i&&(Math.abs(w-pages[0].w)>.05||Math.abs(h-pages[0].h)>.05))throw Error('Mixed trim sizes. Check page '+(i+1)+'.')
- pages.push({w,h,cut,outer,matrix})
+ if(!labels&&i&&(Math.abs(w-pages[0].w)>.05||Math.abs(h-pages[0].h)>.05))throw Error('Mixed trim sizes. Check page '+(ids[i]+1)+'.')
+ pages.push({w,h,cut,outer,matrix,source:ids[i]})
  }
  if(labels)return labelLayout(pages,opt)
  const edge=(bleed+(marks?6:0))*pt
@@ -156,10 +163,10 @@ export function layout(src,opt){
 }
 export function sheetCSV(plan,options){
  const {sides,cols,groups,pages,w,h,mx,my,gap,turn,passes}=plan
- const lines=['Side,Sheet,Face,Signature,Row,Column,Source_page,Clockwise_degrees,Left_mm,Top_mm,Trim_width_mm,Trim_height_mm,Run_repetitions,Stock_width_mm,Stock_height_mm,Gripper_mm,Control_strip,Bleed_mm,Gap_mm,Marks,Net_sheets,Extra_sheets,Shape']
+ const lines=['Side,Sheet,Face,Signature,Row,Column,Source_page,Clockwise_degrees,Left_mm,Top_mm,Trim_width_mm,Trim_height_mm,Run_repetitions,Stock_width_mm,Stock_height_mm,Gripper_mm,Control_strip,Bleed_mm,Gap_mm,Marks,Net_sheets,Extra_sheets,Shape,Vertical_gap_mm']
  sides.forEach((side,k)=>side.forEach((index,j)=>{
   const col=j%cols,row=Math.floor(j/cols)
-  lines.push([k+1,options.book?1+Math.floor(k/2):k+1,options.book&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?index+1:'Blank',turn?90:0,...[mx+col*(w+gap),my+row*(h+gap),w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect'].join(','))
+  lines.push([k+1,options.book?1+Math.floor(k/2):k+1,options.book&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?pages[index].source+1:'Blank',turn?90:0,...[...slotOrigin(plan,j),w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect',((plan.gapY??gap)/pt).toFixed(3)].join(','))
  }))
  return lines.join('\r\n')
 }
@@ -206,10 +213,10 @@ function controlStrip(W,H){
  }
  return content+'Q\n'
 }
-export function sheets(src,opt,plan){
+export function sheets(src,opt,plan,baked=false){
  const out=new M.PDFDocument(),map=out.newGraftMap()
  try{
- src.bake(true,true)
+ if(!baked)src.bake(true,true)
  const {pages,sides,w,h,mx,my,gap,cols,turn}=plan,{book,marks}=opt
  const cache=new Map()
  const W=opt.W*pt,H=opt.H*pt,d=opt.bleed*pt
@@ -235,7 +242,7 @@ export function sheets(src,opt,plan){
   m[4]+=(w-pw*scale)/2;m[5]+=(h-ph*scale)/2
  }
  m[4]+=x;m[5]+=y
- if(!cache.has(i))cache.set(i,form(out,map,src.findPage(i),outer))
+ if(!cache.has(i))cache.set(i,form(out,map,src.findPage(pages[i].source),outer))
  res.XObject['P'+j]=cache.get(i)
  const clip=plan.shape?outline(x-d,y-d,w+2*d,h+2*d,plan.shape==='oval')+'W n ':book?nums([j===0?0:W/2,0,W/2,H])+' re W n ':''
  content+='q '+clip+nums(m)+' cm /P'+j+' Do Q\n'

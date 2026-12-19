@@ -1,4 +1,4 @@
-OMEGA PRESS PDF | Windows x64 | version 2.26
+OMEGA PRESS PDF | Windows x64 | version 2.27
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
@@ -396,3 +396,9 @@ undoes a batch. To scale artwork use Pages > Resize proportionally.
 Hover over the page to see its actual width × height in inches, filename
 and page number in the lower-left status bar. The readout uses the current
 visible page after crop or rotation, independent of zoom and ruler units.
+
+2.27 | Imposition and proofing
+Select thumbnails before opening Imposition, or choose all pages or the current page.
+Compare stocks for labels, set separate X and Y gaps and inspect the live artwork.
+Zoom and drag to pan. Page IDs and colored trim and bleed overlays are preview only.
+Use the separate cut PDF at actual size. Check registration on a test sheet before production.

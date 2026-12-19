@@ -115,6 +115,14 @@ for(const [W,H,capacity] of [[304.8,457.2,70],[292.1,457.2,60],[297,420,70],[210
 assert.throws(()=>layout(labels,{...sticker,bleed:2}),/spacing|between cuts/)
 assert.equal(layout(labels,{...sticker,packing:'exact',quantity:29}).sides.length,6)
 assert(layout(labels,{...sticker,itemW:10,itemH:10}).rows>12)
+const subset={...sticker,ids:[0,2],spacingY:6,quantity:32,W:304.8,H:457.2,bleed:1,dots:true}
+const mixed=layout(labels,subset)
+const records=sheetCSV(mixed,subset).trim().split('\n').slice(1).map(row=>row.split(','))
+assert.equal(records.length,64)
+assert.deepEqual([...new Set(records.map(row=>row[6]))],['1','3'])
+assert(Math.abs(records[mixed.cols][9]-records[0][9]-44)<0.001)
+assert.equal(+records[0].at(-1),6)
+assert.throws(()=>layout(labels,{...subset,spacingY:1}))
 labels.destroy()
 console.log('Digital stocks, label quantities, gutters and cut paths passed.')
 
