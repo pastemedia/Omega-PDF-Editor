@@ -140,19 +140,24 @@ export function layout(src,opt){
  if(bar&&W<100)throw Error('The control strip requires at least 100 mm of sheet width.')
  const availW=W*pt-mL-mR,availH=H*pt-mT-mB-grip-bar
  if(availW<=0||availH<=0)throw Error('Sheet margins, gripper and control strip leave no printable area.')
- const customW=opt.pageW>0?opt.pageW*pt:0,customH=opt.pageH>0?opt.pageH*pt:0
- const customBox=Boolean(customW&&customH)
- function capacity(turn){
+ const rawPageW=opt.pageW>0?opt.pageW*pt:0,rawPageH=opt.pageH>0?opt.pageH*pt:0
+ const aspect=pages[0].h/pages[0].w
+ const customW=rawPageW||(rawPageH?rawPageH/aspect:0)
+ const customH=rawPageH||(rawPageW?rawPageW*aspect:0)
+ const customBox=Boolean(customW>0&&customH>0)
+ const rotInput=Number(opt.rotation)
+ const baseRotation=book?0:([0,90,180,270].includes(rotInput)?rotInput:(opt.turn?90:0))
+ function capacity(turn,rot=turn?90:0){
   const w=customBox?(turn?customH:customW):(turn?pages[0].h:pages[0].w)
   const h=customBox?(turn?customW:customH):(turn?pages[0].w:pages[0].h)
   const fit=(span,length,g)=>Math.max(0,Math.min(12,Math.floor((span+g+.01)/(length+g))))
   const cols=fit(availW,w,gap),rows=fit(availH,h,gapY)
-  return {cols,rows,count:cols*rows,w,h,turn}
+  return {cols,rows,count:cols*rows,w,h,turn,rotation:rot}
  }
- const upright=capacity(false),turned=capacity(true)
+ const upright=capacity(false,baseRotation%180===0?baseRotation:0),turned=capacity(true,baseRotation%180===90?baseRotation:90)
  const best=turned.count>upright.count?turned:upright
- const choice=book?upright:opt.auto?best:opt.turn?turned:upright
- const {turn}=choice
+ const choice=book?capacity(baseRotation%180===90,baseRotation):opt.auto?best:(baseRotation%180===90?turned:upright)
+ const {turn,rotation}=choice
  const cols=book?2:opt.auto?choice.cols:opt.cols,rows=book?1:opt.auto?choice.rows:opt.rows
  let {w,h}=choice
  let scale=1
@@ -161,7 +166,8 @@ export function layout(src,opt){
   const cellW=(availW-(cols-1)*gap)/cols,cellH=(availH-(rows-1)*gapY)/rows
   if(cellW<=0||cellH<=0)throw Error('Sheet too small for the requested rows, columns, margins and gaps.')
   const rawW=w,rawH=h
-  scale=Math.min(cellW/rawW,cellH/rawH)
+  const ratio=Math.min(cellW/rawW,cellH/rawH)
+  scale=customBox?Math.min(1,ratio):ratio
   w=rawW*scale;h=rawH*scale
  }else if(!cols||!rows||cols>choice.cols||rows>choice.rows){
   const suggestion=!book&&best.count?' Best fit: '+best.cols+' × '+best.rows+(best.turn?' rotated.':'.'):''
@@ -192,19 +198,22 @@ export function layout(src,opt){
  const waste=Math.ceil(good*(opt.waste||0)/100)
  const blanks=opt.mode==='repeat'?0:sides.length*slots-n
  const utilisation=100*w*h*slots/(W*H*pt*pt)
- const summary=cols+' × '+rows+' · '+(turn?'90° clockwise':'Upright')+' · '+(scale*100).toFixed(scale===1?0:1)+'% scale · '+sides.length+' sides\n'+
- (customBox?'Slot ':'Trim ')+(w/pt).toFixed(2)+' × '+(h/pt).toFixed(2)+' mm'+(pad>0?' · pad '+(pad/pt).toFixed(1)+' mm':'')+(hasMarginOverride?' · custom margins':'')+' · '+utilisation.toFixed(1)+'% area · '+blanks+' blank positions\n'+
+ const unit=opt.unit||'mm',uFactor=unit==='in'?1/72:unit==='cm'?1/(pt*10):1/pt
+ const uFmt=v=>(v*uFactor).toFixed(unit==='in'?3:2)
+ const rotLabel=rotation===0?'Upright':rotation+'° clockwise'
+ const summary=cols+' × '+rows+' · '+rotLabel+' · '+(scale*100).toFixed(scale===1?0:1)+'% scale · '+sides.length+' sides\n'+
+ (customBox?'Slot ':'Trim ')+uFmt(w)+' × '+uFmt(h)+' '+unit+(pad>0?' · pad '+uFmt(pad)+' '+unit:'')+(hasMarginOverride?' · custom margins':'')+' · '+utilisation.toFixed(1)+'% area · '+blanks+' blank positions\n'+
  good.toLocaleString()+' net sheets + '+waste.toLocaleString()+' extra = '+(good+waste).toLocaleString()+' sheets'+
  (opt.mode==='repeat'?' · '+(passes*slots-copies)+' surplus per design':'')+'\n'+
  missing+' pages without TrimBox · '+(opt.profile?'Assigning '+opt.profile.name:src.getTrailer().get('Root','OutputIntents').length?'Source output intent retained':'No output intent')
- return {pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,scale,groups,good,waste,passes,blanks}
+ return {pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,rotation,scale,groups,good,waste,passes,blanks}
 }
 export function sheetCSV(plan,options){
  const {sides,cols,groups,pages,w,h,mx,my,gap,turn,passes}=plan
  const lines=['Side,Sheet,Face,Signature,Row,Column,Source_page,Clockwise_degrees,Left_mm,Top_mm,Trim_width_mm,Trim_height_mm,Run_repetitions,Stock_width_mm,Stock_height_mm,Gripper_mm,Control_strip,Bleed_mm,Gap_mm,Marks,Net_sheets,Extra_sheets,Shape,Vertical_gap_mm']
  sides.forEach((side,k)=>side.forEach((index,j)=>{
   const col=j%cols,row=Math.floor(j/cols)
-  lines.push([k+1,options.book?1+Math.floor(k/2):k+1,options.book&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?pages[index].source+1:'Blank',turn?90:0,...[...slotOrigin(plan,j),w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect',((plan.gapY??gap)/pt).toFixed(3)].join(','))
+  lines.push([k+1,options.book?1+Math.floor(k/2):k+1,options.book&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?pages[index].source+1:'Blank',plan.rotation??(turn?90:0),...[...slotOrigin(plan,j),w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect',((plan.gapY??gap)/pt).toFixed(3)].join(','))
  }))
  return lines.join('\r\n')
 }
@@ -273,7 +282,8 @@ export function sheets(src,opt,plan,baked=false){
  if(!pages[i])return
  const {matrix,outer}=pages[i]
  const [a,b,c,e,tx,ty]=matrix
- let m=turn?[b,-a,e,-c,ty,pages[i].w-tx]:matrix.slice()
+ const rot=plan.rotation??(turn?90:0)
+ let m=rot===90?[b,-a,e,-c,ty,pages[i].w-tx]:rot===180?[-a,-b,-c,-e,pages[i].w-tx,pages[i].h-ty]:rot===270?[-b,a,-e,c,pages[i].h-ty,tx]:matrix.slice()
  if(plan.shape){
   const pw=turn?pages[i].h:pages[i].w,ph=turn?pages[i].w:pages[i].h
   const scale=opt.fit==='contain'?Math.min(w/pw,h/ph):Math.max((w+2*d)/pw,(h+2*d)/ph)

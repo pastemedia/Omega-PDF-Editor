@@ -193,7 +193,7 @@ function makeSamplePDF(){
   assert.ok(Math.abs(plan.gapY-(18*72/25.4))<0.05)
   assert.ok(Math.abs(plan.pad-(5*72/25.4))<0.05)
   assert.ok(plan.summary.includes('Slot 100.00 × 140.00 mm'))
-  assert.ok(plan.summary.includes('pad 5.0 mm'))
+  assert.ok(plan.summary.includes('pad 5.00 mm'))
   assert.ok(plan.summary.includes('custom margins'))
   const outBytes=sheets(d,opt,plan)
   const outDoc=M.Document.openDocument(outBytes,'application/pdf')
@@ -228,5 +228,53 @@ function makeSamplePDF(){
   assert.equal(outDoc.countPages(),1)
   outDoc.destroy()
   console.log('Imposition drag-and-drop hitTestSlot and swapSlots passed.')
+ }finally{d.destroy()}
+}
+
+// 10. Custom Page Size Width-Only, Height-Only & Inches Display
+{
+ const d=makeSamplePDF()
+ try{
+  // Width-only in inches (4 in = 101.6 mm), proportional height computed automatically
+  const optW={
+   mode:'grid',unit:'in',book:false,auto:false,scaleToFit:false,turn:false,
+   cols:2,rows:1,W:304.8,H:457.2,pageW:101.6,pageH:0,
+   padding:3.175,bleed:0,trim:null,marks:true,grip:0,extra:0,copies:1,waste:0,bar:false
+  }
+  const planW=layout(d,optW)
+  assert.equal(planW.customBox,true)
+  assert.ok(Math.abs(planW.w-(4*72))<0.1,'Width should be 4 in')
+  assert.ok(planW.h>planW.w,'Proportional height should match portrait page')
+  assert.ok(planW.summary.includes('Slot 4.000 ×'))
+  assert.ok(planW.summary.includes('in'))
+  // Height-only
+  const planH=layout(d,{...optW,pageW:0,pageH:127})
+  assert.equal(planH.customBox,true)
+  assert.ok(Math.abs(planH.h-(5*72))<0.1,'Height should be 5 in')
+  // Custom box with scaleToFit respects exact size when it already fits (scale === 1)
+  const planFit=layout(d,{...optW,pageW:101.6,pageH:127,scaleToFit:true})
+  assert.equal(planFit.scale,1)
+  console.log('Width-only, height-only custom size and inches display passed.')
+ }finally{d.destroy()}
+}
+
+// 11. Page Rotation (0/90/180/270) in Imposition
+{
+ const d=makeSamplePDF()
+ try{
+  for(const rot of [0,90,180,270]){
+   const opt={
+    mode:'grid',unit:'in',book:false,auto:false,scaleToFit:true,rotation:rot,turn:rot%180===90,
+    cols:2,rows:1,W:457.2,H:304.8,bleed:0,trim:null,marks:false,grip:0,extra:0,copies:1,waste:0,bar:false
+   }
+   const plan=layout(d,opt)
+   assert.equal(plan.rotation,rot)
+   assert.equal(plan.turn,rot%180===90)
+   const outBytes=sheets(d,opt,plan)
+   const outDoc=M.Document.openDocument(outBytes,'application/pdf')
+   assert.equal(outDoc.countPages(),1)
+   outDoc.destroy()
+  }
+  console.log('Imposition 0/90/180/270 page rotations passed.')
  }finally{d.destroy()}
 }
