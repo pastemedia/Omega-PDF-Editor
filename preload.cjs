@@ -1,11 +1,12 @@
 const {ipcRenderer,contextBridge}=require('electron')
 const queue=[]
 let receive
-ipcRenderer.on('open-pdf',(_,name,bytes)=>{
- if(receive)receive(name,bytes)
- else queue.push([name,bytes])
+ipcRenderer.on('open-pdf',(_,name,bytes,combine)=>{
+ if(receive)receive(name,bytes,combine)
+ else queue.push([name,bytes,combine])
 })
 contextBridge.exposeInMainWorld('desktopPDF',{
+ reference:code=>ipcRenderer.invoke('eci-reference',code),
  tiff:(op,data)=>ipcRenderer.invoke('tiff-stream',op,data),
  appInfo:()=>ipcRenderer.invoke('app-info'),
  checkUpdate:()=>ipcRenderer.invoke('check-update'),

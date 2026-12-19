@@ -6,10 +6,11 @@ protocol.registerSchemesAsPrivileged([{scheme:'omega',privileges:{standard:true,
 const pending=[]
 let win,ready=false,sending=false,awaitingOpen=false
 function enqueue(argv,cwd){
+ const combine=argv.includes('--omega-combine')
  for(const arg of argv){
-  if(typeof arg!=='string'||arg.startsWith('-')||!/\.(pdf|jpe?g|jpe|jfif|png|tiff?|bmp|gif|webp|avif|svg|ico)$/i.test(arg))continue
+  if(typeof arg!=='string'||arg.startsWith('-')||!/\.(pdf|jpe?g|jpe|jfif|png|tiff?|bmp|gif|webp|avif|svg|ico|cur)$/i.test(arg))continue
   const file=path.resolve(cwd,arg)
-  if(!file.startsWith('\\\\'))pending.push(file)
+  if(!file.startsWith('\\\\'))pending.push({file,combine})
  }
  deliver()
 }
@@ -18,24 +19,25 @@ async function deliver(){
  sending=true
  try{
  while(pending.length&&ready&&!awaitingOpen&&!win.isDestroyed()){
- const file=pending.shift()
+ const {file,combine}=pending.shift()
  try{
  const info=await fs.stat(file)
  if(!info.isFile()||info.size>256*1024*1024)throw Error('Open local files up to 256 MB from Explorer.')
  const data=await fs.readFile(file)
  if(win.isDestroyed())return
- win.webContents.send('open-pdf',path.basename(file),data)
+ win.webContents.send('open-pdf',path.basename(file),data,combine)
  awaitingOpen=true
  }catch(e){dialog.showErrorBox('Unable to open file',e.message)}
  }
  }finally{sending=false}
 }
-if(!app.requestSingleInstanceLock())app.quit()
+const launchArgs=process.argv.slice(app.isPackaged?1:2)
+if(!app.requestSingleInstanceLock({launchArgs}))app.quit()
 else{
- enqueue(process.argv.slice(app.isPackaged?1:2),process.cwd())
- app.on('second-instance',(_,argv,cwd)=>{
+ enqueue(launchArgs,process.cwd())
+ app.on('second-instance',(_,argv,cwd,extra)=>{
  if(win){if(win.isMinimized())win.restore();win.focus()}
- enqueue(argv.slice(app.isPackaged?1:2),cwd)
+ enqueue(extra?.launchArgs??argv.slice(app.isPackaged?1:2),cwd)
  })
  app.whenReady().then(()=>{
  app.setAppUserModelId('Omega.PressPDF')
@@ -165,3 +167,8 @@ app.on('web-contents-created',(_,wc)=>{
  })
 })
 
+
+ipcMain.handle('eci-reference',async(event,code)=>{
+ if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)throw Error('Invalid request.')
+ return require('./eci.cjs').reference(code,(url,opts)=>session.fromPartition('eci-reference').fetch(url,{...opts,credentials:'omit'}))
+})

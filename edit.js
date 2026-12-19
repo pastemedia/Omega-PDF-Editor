@@ -540,12 +540,12 @@ function restorePages(ids){
  selectionUI();watcher.update(doc,idx)
  if(panel.open)organize()
 }
-function rotateSelection(){
+function rotateSelection(degrees=90){
  const ids=sortedPages()
  change(d=>{
   for(const i of ids){
    const o=d.findPage(i)
-   o.put('Rotate',(o.getInheritable('Rotate').asNumber()+450)%360)
+   o.put('Rotate',(o.getInheritable('Rotate').asNumber()+360+degrees)%360)
   }
  })
  restorePages(ids)
@@ -643,10 +643,11 @@ function copyPages(dst,src,indices,start){
  finally{map.destroy()}
 }
 action('merge',()=>$('append').click())
-async function insertFiles(items){
+async function insertFiles(items,at=idx+1,requirePanel=true){
  if(!items.length)return
  const owner=doc,position=idx,before=snapshot(),draft=openBytes(before)
- let start=position+1
+ const dirtyRevision=history.length
+ let start=at
  $('merge').disabled=$('insert41').disabled=true
  try{
   for(const item of items){
@@ -654,7 +655,7 @@ async function insertFiles(items){
    let src
    src=item.doc?copyTab(item):await openInputAsync(await item.arrayBuffer(),item.name)
    try{
-    if(!panel.open||owner!==doc||idx!==position)throw Error('Page changed. No files inserted.')
+    if((requirePanel&&!panel.open)||owner!==doc||idx!==position||dirtyRevision!==history.length)throw Error('Page changed. No files inserted.')
     if(src.needsPassword()||!src.countPages())throw Error('Open and unlock the file in a tab first.')
     if(hasRedactions(null,src))throw Error(redactionWarning)
     src.bake(true,true)
@@ -666,8 +667,8 @@ async function insertFiles(items){
  }catch(e){draft.destroy();throw e}
  finally{$('merge').disabled=false;$('insert41').disabled=tabs.length<2}
  redoStack=[];history.push([before,position]);trimHistory()
- dirty=true;idx=position+1;setDoc(draft);organize()
- $('notice').textContent='Inserted '+(start-position-1)+' pages. Close Pages to undo.'
+ dirty=true;idx=at;setDoc(draft);if(panel.open)organize()
+ $('notice').textContent='Inserted '+(start-at)+' pages. Close Pages to undo.'
 }
 action('insert41',()=>insertFiles($('tab41').value==='all'?tabs.filter(t=>t!==active):[tabs[+$('tab41').value]]))
 $('append').onchange=async e=>{
@@ -807,12 +808,15 @@ $('tool').onchange()
 click('production',()=>{
  if(!doc)return status('Open a PDF or image first.')
  $('progress').textContent='';$('press').showModal()
+ $('pageno40').max=doc.countPages()
+ $('pageno40').value=idx+1
  $('intent31').replaceChildren()
  try{
  for(const choice of outputIntents(doc))$('intent31').add(new Option(choice.name,String(choice.index)))
  }catch(e){$('progress').textContent=e.message}
  $('use31').disabled=!$('intent31').length
  if(!$('intent31').length)$('intent31').add(new Option('No CMYK profile embedded',''))
+ refresh40();view40('profile40');list41()
 })
 click('use31',()=>{
  try{setOutput(embeddedProfile(doc,Number($('intent31').value)))}
@@ -821,16 +825,27 @@ click('use31',()=>{
 click('exitPress',()=>$('press').close())
 function setOutput(next){
  const previous=outputProfile
+ $('notice41').textContent=''
+ if(next&&+$('machine41').value){
+  const c=condition41()
+  const description=next.info.description
+  const ref=/PSO Coated v3/i.test(description)?51:/PSO Uncoated v3/i.test(description)?52:null
+  if(ref&&ref!==c.ref){
+   next.space.destroy()
+   throw Error('FOGRA'+ref+' is not the reference for this media. Load the matching ICC or use Manual profile for simulation.')
+  }
+ }
  outputProfile=next
  try{render()}catch(e){outputProfile=previous;next?.space.destroy();render();throw e}
  previous?.space.destroy()
  $('selectedProfile').textContent=next?.name??'DeviceCMYK · default'
- $('progress').textContent='Preview updated.'
+ refresh40();$('progress').textContent='Preview updated.'
 }
 click('defaultProfile',()=>setOutput(null))
 function busy(value){
  for(const el of $('press').querySelectorAll('button,input,select'))el.disabled=value
  $('use31').disabled=value||!$('intent31').value
+ if(!value){buttons40();controls41()}
  $('press').oncancel=value?e=>e.preventDefault():null
 }
 $('icc').onchange=async e=>{
@@ -2247,12 +2262,18 @@ function trimHistory(){
  trimStack(redoStack)
 }
 let launchQueue=Promise.resolve()
-window.desktopPDF?.listen((name,bytes)=>{
+window.desktopPDF?.listen((name,bytes,combine)=>{
  const f=new File([bytes],name)
  return launchQueue=launchQueue.then(async()=>{
+ if(combine){
+  while(document.querySelector('dialog[open]:not(#combine42)')||!$('cancel42').hidden)await new Promise(resolve=>setTimeout(resolve,150))
+  if(!combineDialog.open)combineFiles()
+  addFiles([f])
+  return
+ }
  while(document.querySelector('dialog[open]'))await new Promise(resolve=>setTimeout(resolve,150))
  await loadFile(f)
- })
+ }).catch(e=>status(e.message))
 })
 
 function filterObjects(){
@@ -3358,4 +3379,358 @@ canvas47.addEventListener('click',e=>{
  $('source38').value=page.source+1
  syncAngle38()
  $('angle38').focus({preventScroll:true})
+})
+
+// Use the same page commands in the sidebar and the Pages dialog.
+const pageMenu39=document.createElement('div')
+pageMenu39.id='pageMenu39'
+pageMenu39.popover='auto'
+pageMenu39.setAttribute('role','menu')
+pageMenu39.setAttribute('aria-label','Page actions')
+function menu39(e,button){
+ e.preventDefault()
+ const i=Number(button.dataset.i)
+ if(!selected44.has(i))pickPage(i)
+ const ids=sortedPages(),owner=doc,all=ids.length===doc.countPages()
+ const report=err=>{if(panel.open)$('notice').textContent=err.message;else status(err.message)}
+ const menu=pageMenu39
+ if(menu.matches(':popover-open'))menu.hidePopover()
+ ;(panel.open?panel:document.body).append(menu)
+ const title=document.createElement('strong')
+ title.textContent=ids.length===1?'Page '+(i+1):ids.length+' pages selected'
+ menu.replaceChildren(title)
+ function item(label,icon,fn,disabled=false){
+  const b=document.createElement('button'),mark=document.createElement('span')
+  b.setAttribute('role','menuitem');b.disabled=disabled
+  mark.textContent=icon;mark.setAttribute('aria-hidden','true')
+  b.append(mark,label)
+  b.onclick=async()=>{
+   menu.hidePopover()
+   if(owner!==doc)return
+   try{await fn()}catch(err){report(err)}
+  }
+  menu.append(b)
+  return b
+ }
+ const divider=()=>menu.append(document.createElement('hr'))
+ function insert(at){
+  const input=document.createElement('input')
+  input.type='file';input.accept=$('append').accept;input.multiple=true
+  input.onchange=async()=>{
+   try{
+    if(doc!==owner)throw Error('The document changed. Choose the insertion point again.')
+    await insertFiles([...input.files],at,false)
+   }catch(err){report(err)}
+  }
+  input.click()
+ }
+ item('Insert files before…','↑',()=>insert(i))
+ item('Insert files after…','↓',()=>insert(i+1))
+ item('Insert blank page after','＋',()=>{
+  const p=doc.loadPage(i)
+  try{
+   const [x,y,r,b]=p.getBounds()
+   change(d=>insertBlankPage(d,i,r-x,b-y),i+1)
+  }finally{p.destroy()}
+ })
+ divider()
+ item('Rotate left','↶',()=>rotateSelection(-90))
+ item('Rotate right','↷',()=>rotateSelection(90))
+ item('Rotate 180°','⟳',()=>rotateSelection(180))
+ divider()
+ item('Extract to PDF…','⇩',()=>extract(ids,'selection'))
+ item('Extract to new tab','↗',()=>{
+  if(hasRedactions(ids))throw Error(redactionWarning)
+  const src=openBytes(snapshot()),out=new M.PDFDocument()
+  try{src.bake(true,true);copyPages(out,src,ids,0)}
+  catch(err){out.destroy();throw err}finally{src.destroy()}
+  if(panel.open)panel.close()
+  generatedTab(out,'Extracted.pdf')
+ })
+ item('Duplicate','⧉',()=>{
+  if(hasRedactions(ids))throw Error(redactionWarning)
+  const start=ids.at(-1)+1,src=openBytes(snapshot())
+  try{src.bake(true,true);change(d=>copyPages(d,src,ids,start),start)}
+  finally{src.destroy()}
+  restorePages(ids.map((_,k)=>start+k))
+ })
+ divider()
+ item('Select all','✓',selectAllPages,all)
+ item('Delete…','−',()=>removePages(new Set(ids)),all).className='danger39'
+ menu.showPopover()
+ const r=button.getBoundingClientRect()
+ menu.style.left=Math.max(6,Math.min(e.clientX||r.left,innerWidth-menu.offsetWidth-6))+'px'
+ menu.style.top=Math.max(6,Math.min(e.clientY||r.top,innerHeight-menu.offsetHeight-6))+'px'
+ menu.querySelector('button').focus({preventScroll:true})
+}
+for(const root of [$('previews'),strip]){
+ root.addEventListener('contextmenu',e=>{
+  const b=e.target.closest('button[data-i]')
+  if(b)menu39(e,b)
+ })
+}
+pageMenu39.onkeydown=e=>{
+ e.stopPropagation()
+ const keys=['ArrowDown','ArrowUp','Home','End']
+ if(!keys.includes(e.key))return
+ e.preventDefault()
+ const list=[...pageMenu39.querySelectorAll('button:enabled')]
+ const i=list.indexOf(document.activeElement)
+ list[e.key==='Home'?0:e.key==='End'?list.length-1:(i+(e.key==='ArrowDown'?1:-1)+list.length)%list.length].focus()
+}
+
+import {comparePress,assignTarget,pressChecks} from './pressroom.js'
+let pair40=null,rows40=null,settings40='',cancel40=false,checking40=false
+function buttons40(){
+ $('save41').disabled=!outputProfile
+ $('assign40').disabled=$('flat28').disabled=$('convert40').disabled=!outputProfile
+ $('convert40').title=outputProfile?'':'Load a CMYK printer profile in Output profile.'
+ $('report40').disabled=$('csv40').disabled=!rows40
+}
+function clear40(){
+ rows40=null;$('rows40').replaceChildren();$('summary40').textContent=''
+ buttons40()
+}
+function refresh40(){
+ clear40();pair40=null;$('changes40').textContent=''
+ const info=outputProfile?.info
+ $('spec40').textContent=info?[info.description,'ICC '+info.version,'CMYK → '+info.pcs,'Profile default intent · '+info.intent].filter(Boolean).join('   /   '):'Generic CMYK is active. Load a printer profile for a device-specific proof.'
+ const selected=$('intent31').value
+ let message=selected===''?'No embedded CMYK target':'Embedded profile available'
+ if(selected!==''&&outputProfile){
+  let embedded
+  try{
+   embedded=embeddedProfile(doc,+selected)
+   message=embedded.bytes.length===outputProfile.bytes.length&&embedded.bytes.every((v,i)=>v===outputProfile.bytes[i])?'Matches selected PDF intent':'Different from selected PDF intent'
+  }catch{message='Cannot validate embedded profile'}
+  finally{embedded?.space.destroy()}
+ }
+ $('match40').textContent=message
+ if($('machine41').selectedIndex>0)$('selectedProfile').textContent=condition41().name+' · '+condition41().stock+' · '+(outputProfile?.name||'No CMYK profile selected')
+}
+$('intent31').onchange=refresh40
+function view40(id){
+ for(const btn of $('nav40').children){
+  const active=btn.dataset.view40===id
+  btn.setAttribute('aria-pressed',String(active))
+  $(btn.dataset.view40).hidden=!active
+ }
+ $('progress').textContent=''
+ if(id==='exports40'&&!outputProfile)$('changes40').textContent='Load a CMYK printer profile under Output profile first.'
+ if(id==='proof40')draw40()
+}
+for(const b of $('nav40').children)b.onclick=()=>view40(b.dataset.view40)
+$('press').onclose=()=>{pair40=null;clear40()}
+click('assign40',()=>{
+ if(hasRedactions())return $('progress').textContent=redactionWarning
+ if(!confirm('Assign '+outputProfile.name+' to the entire PDF? Existing PDF/X intents will be replaced. Colours will not be converted.'))return
+ const copy=openBytes(snapshot())
+ try{
+  sendFile(assignTarget(copy,outputProfile),'-output-intent.pdf')
+  $('progress').textContent='Output intent assigned to the copy. Verify the profile before printing.'
+ }catch(e){$('progress').textContent=e.message}finally{copy.destroy()}
+})
+function draw40(){
+ const pageNo=$('pageno40'),limit=$('softLimit40').valueAsNumber
+ const mode=$('mode40').selectedIndex
+ try{
+  if(!pageNo.value||!pageNo.checkValidity())throw Error('Enter a page from 1 to '+doc.countPages()+'.')
+  if(!Number.isInteger(limit)||limit<1||limit>400)throw Error('Choose an ink limit from 1 to 400%.')
+  if(!pair40)pair40=comparePress(doc,pageNo.valueAsNumber-1,outputProfile)
+  const {width,height,original,proof,ink}=pair40
+  for(const [canvas,src] of [[$('left40'),original],[$('right40'),proof]]){
+   canvas.width=width;canvas.height=height
+   const g=canvas.getContext('2d'),frame=g.createImageData(width,height),data=frame.data
+   for(let j=0,k=0;j<data.length;j+=4,k+=3){
+    data[j]=src[k];data[j+1]=src[k+1];data[j+2]=src[k+2];data[j+3]=255
+    if(canvas.id==='left40')continue
+    if(mode>=2)data[j]=data[j+1]=data[j+2]=255-ink[j+mode-2]
+    if(mode===1&&(ink[j]+ink[j+1]+ink[j+2]+ink[j+3])*100>limit*255){
+     data[j]=255;data[j+1]=16;data[j+2]=114
+    }
+   }
+   g.putImageData(frame,0,0)
+  }
+  $('sample40').textContent='Move over either image to sample process ink.'
+ }catch(e){
+  pair40=null;$('left40').width=$('right40').width=0
+  $('sample40').textContent=e.message
+ }
+}
+$('pageno40').onchange=()=>{pair40=null;draw40()}
+$('softLimit40').onchange=()=>{$('limit40').value=$('softLimit40').value;$('preset40').selectedIndex=4;clear40();draw40()}
+$('mode40').onchange=draw40
+for(const cv of [$('left40'),$('right40')])cv.onpointermove=e=>{
+ if(!pair40)return
+ const r=cv.getBoundingClientRect(),{width,height,ink}=pair40
+ const x=Math.floor((e.clientX-r.left)*width/r.width),y=Math.floor((e.clientY-r.top)*height/r.height)
+ if(x<0||y<0||x>=width||y>=height)return
+ const j=4*(y*width+x),values=Array.from(ink.subarray(j,j+4),v=>v*100/255)
+ const total=values.reduce((a,b)=>a+b,0)
+ $('sample40').textContent=values.map((v,i)=>'CMYK'[i]+' '+v.toFixed(1)+'%').join('   ·   ')+'   /   Total '+total.toFixed(1)+'%'+(total>+$('softLimit40').value?'   ·   Above limit':'')
+}
+const fields40=['limit40','ppi40','bleed40']
+$('preset40').onchange=()=>{
+ const values=[[300,300,3],[260,300,3],[280,250,3],[240,100,5]][$('preset40').selectedIndex]
+ if(values)fields40.forEach((id,i)=>$(id).value=values[i])
+ $('softLimit40').value=$('limit40').value;clear40()
+}
+for(const id of [...fields40,'standard40','dpi40'])$(id).oninput=()=>{
+ if(fields40.includes(id))$('preset40').selectedIndex=4
+ $('softLimit40').value=$('limit40').value;clear40()
+}
+click('run40',async()=>{
+ if(checking40){cancel40=true;return}
+ clear40()
+ if(fields40.some(id=>!$(id).value||!$(id).checkValidity()))return $('summary40').textContent='Check ink limit, image resolution and bleed.'
+ const cfg={x1:!!$('standard40').selectedIndex,limit:+$('limit40').value,ppi:+$('ppi40').value,bleed:+$('bleed40').value,dpi:+$('dpi40').value}
+ settings40=[$('standard40').value,cfg.limit+'% ink',cfg.ppi+' ppi',cfg.bleed+' mm bleed',outputProfile?.name||'DeviceCMYK'].join(' / ')
+ checking40=true;cancel40=false;busy(true)
+ $('run40').disabled=false;$('run40').textContent='Cancel'
+ try{
+  rows40=await pressChecks(doc,outputProfile,cfg,async n=>{
+   $('summary40').textContent='Checking page '+n+' of '+doc.countPages()
+   await new Promise(resolve=>setTimeout(resolve,10));return !cancel40
+  })
+  if(!rows40)return $('summary40').textContent='Scan cancelled.'
+  const rank={Issue:0,Review:1,Info:2}
+  if($('machine41').selectedIndex>0){
+   rows40.unshift(['Document','Info','Production setup',[$('selectedProfile').textContent,$('variant41').value].filter(Boolean).join(' / ')])
+   if(!outputProfile)rows40.unshift(['Document','Review','Simulation','Generic process estimate. No machine profile selected.'])
+  }
+  rows40.sort((a,b)=>rank[a[1]]-rank[b[1]])
+  $('summary40').textContent=doc.countPages()+' pages · '+rows40.filter(r=>r[1]==='Issue').length+' issues · '+rows40.filter(r=>r[1]==='Review').length+' to review'+(rows40.length>300?' · First 300 findings shown. Export for all results.':'')
+  for(const [where,level,kind,text] of rows40.slice(0,300)){
+   const row=document.createElement('div'),heading=document.createElement('strong')
+   row.dataset.level=level;heading.textContent=level+' · '+(typeof where==='number'?'Page '+where:where)+' · '+kind
+   row.append(heading,text)
+   if(typeof where==='number'){
+    const b=document.createElement('button');b.textContent='Proof page '+where
+    b.onclick=()=>{$('pageno40').value=where;pair40=null;view40('proof40')}
+    row.append(' ',b)
+   }
+   $('rows40').append(row)
+  }
+ }catch(e){$('summary40').textContent=e.message}
+ finally{checking40=false;busy(false);$('run40').textContent='Check all pages'}
+})
+click('report40',()=>sendFile(reportPDF(rows40,filename,settings40),'-press-checks.pdf'))
+click('csv40',()=>sendFile(csvReport(rows40,settings40),'-press-checks.csv'))
+click('convert40',async()=>{
+ const note=$('changes40')
+ if(hasRedactions())return note.textContent=redactionWarning
+ if(!outputProfile)return
+ if(!confirm('Convert eligible RGB artwork and assign '+outputProfile.name+' to a new copy? Existing CMYK values stay unchanged. This can affect overprint and invalidate signatures.'))return
+ let copy,converted=0,i=0
+ const report=[]
+ busy(true)
+ try{
+  copy=openBytes(snapshot())
+  for(;i<copy.countPages();i++){
+   note.textContent='Converting page '+(i+1)+' of '+copy.countPages()
+   await new Promise(resolve=>setTimeout(resolve,5))
+   converted+=convertPage(copy,i,outputProfile.space,{black:$('black40').value,images:$('photos40').checked,report})
+  }
+  if(!converted){note.textContent='No eligible RGB objects found. No copy saved.';return}
+  sendFile(assignTarget(copy,outputProfile),'-converted-CMYK.pdf')
+  note.textContent=converted+' settings or images converted. Check the exported PDF before printing.\n'+report.join('\n')
+ }catch(e){note.textContent=(copy&&i<copy.countPages()?'Page '+(i+1)+' · ':'')+e.message+' No copy saved.'}
+ finally{copy?.destroy();busy(false)}
+})
+
+import {machines,condition,library41} from './media41.js'
+for(const [i,[name]] of machines.entries())$('machine41').add(new Option(name,String(i)))
+function condition41(){return condition(+$('machine41').value,+$('media41').value)}
+function prefix41(){const c=condition41();return c.name+' / '+c.stock+' / '}
+function controls41(){
+ const {mono} = condition41()
+ $('save41').disabled=!outputProfile
+ $('load41').disabled=$('delete41media').disabled=!$('saved41').value
+ $('media41').disabled=!+$('machine41').value
+ for(const el of $('nav40').children)el.disabled=mono&&el.dataset.view40!=='profile40'
+}
+async function list41(){
+ const prefix=prefix41()
+ $('saved41').replaceChildren(new Option('No setups saved',''))
+ controls41()
+ if(!+$('machine41').value||condition41().mono)return
+ try{
+  const keys=(await library41('getAllKeys')).filter(k=>k.startsWith(prefix))
+  if(prefix!==prefix41())return
+  if(keys.length)$('saved41').replaceChildren(...keys.map(k=>new Option(k.slice(prefix.length),k)))
+  controls41()
+ }catch{$('notice41').textContent='Local profile storage is unavailable.'}
+}
+function change41(){
+ const c=condition41(),manual=!+$('machine41').value
+ $('manual41').hidden=c.mono
+ $('setup41').hidden=manual
+ for(const row of $('setup41').querySelectorAll('.row40'))row.hidden=c.mono
+ $('variant41').value=''
+ $('eci41').hidden=!c.ref
+ $('eci41').textContent='Download FOGRA'+c.ref+' reference from ECI'
+ $('guide41').textContent=c.advice+' '+c.guide+(c.mono?'':' Check limits with your press operator.')
+ $('preset40').selectedIndex=c.preset
+ $('preset40').onchange()
+ if(c.ref)$('preset40').selectedIndex=4
+ setOutput(null)
+ $('selectedProfile').textContent=manual?'DeviceCMYK · default':c.name+' · '+c.stock+(c.mono?' · Black only':' · No CMYK profile selected')
+ $('progress').textContent=''
+ list41()
+}
+$('machine41').onchange=()=>{
+ const stocks=machines[+$('machine41').value][1]
+ $('media41').replaceChildren(...[...stocks,'Other / custom'].map((name,i)=>new Option(name,String(i))))
+ change41()
+}
+$('media41').onchange=change41
+$('media41').add(new Option('Choose a machine','0'))
+controls41()
+click('eci41',async()=>{
+ const code=condition41().ref
+ if(!code)return
+ busy(true)
+ $('notice41').textContent='Checking the ECI reference…'
+ try{
+  if(!window.desktopPDF?.reference)throw Error('Download the ECI file in the desktop app or import it below.')
+  const data=await window.desktopPDF.reference(code)
+  setOutput(profile(new Uint8Array(data),'ECI · FOGRA'+code))
+  $('notice41').textContent='Verified ECI reference. Save a named setup for offline use.'
+ }catch(e){$('notice41').textContent=e.message+' You can also load the original ICC from eci.org.'}
+ finally{busy(false)}
+})
+click('save41',async()=>{
+ const variant=$('variant41').value.trim(),key=prefix41()+variant
+ const note=$('notice41')
+ if(!variant||!outputProfile){note.textContent='Enter a machine and media setup name and load an ICC.';return}
+ if(fields40.some(id=>!$(id).value||!$(id).checkValidity())){note.textContent='Check the limits in Press checks.';return}
+ busy(true)
+ try{
+  if(await library41('get',key)&&!confirm('Replace the saved setup for '+variant+'?'))return
+  await library41('put',{key,bytes:outputProfile.bytes.slice(),name:outputProfile.name,limits:fields40.map(id=>$(id).value),dpi:$('dpi40').value,standard:$('standard40').selectedIndex})
+  await list41();$('saved41').value=key
+  note.textContent='Profile and press checks saved locally.'
+ }catch(e){note.textContent=e.message}finally{busy(false)}
+})
+click('load41',async()=>{
+ const key=$('saved41').value
+ if(!key.startsWith(prefix41()))return
+ busy(true)
+ try{
+  const item=await library41('get',key)
+  if(!item)throw Error('Saved setup unavailable.')
+  setOutput(profile(new Uint8Array(item.bytes),item.name))
+  $('variant41').value=key.slice(prefix41().length)
+  fields40.forEach((id,i)=>$(id).value=item.limits[i])
+  $('softLimit40').value=$('limit40').value
+  $('preset40').selectedIndex=4
+  $('standard40').selectedIndex=item.standard;$('dpi40').value=item.dpi
+  $('notice41').textContent='Loaded the saved profile and press limits.'
+ }catch(e){$('notice41').textContent=e.message}finally{busy(false)}
+})
+click('delete41media',async()=>{
+ const key=$('saved41').value
+ if(!key.startsWith(prefix41())||!confirm('Remove '+key+' from this computer?'))return
+ await library41('delete',key);await list41()
+ $('notice41').textContent='Saved setup removed. The active profile is unchanged.'
 })

@@ -2,16 +2,16 @@ Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
 Name "Omega Press PDF"
-OutFile "OmegaPress-3.8-Setup-x64.exe"
+OutFile "OmegaPress-3.11-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Omega Press PDF"
 RequestExecutionLevel user
 SetCompressor zlib
 Icon "Omega\resources\app\omega.ico"
 UninstallIcon "Omega\resources\app\omega.ico"
-VIProductVersion "3.8.0.0"
+VIProductVersion "3.11.0.0"
 VIAddVersionKey "ProductName" "Omega Press PDF"
 VIAddVersionKey "FileDescription" "Omega Press PDF Installer"
-VIAddVersionKey "FileVersion" "3.8.0"
+VIAddVersionKey "FileVersion" "3.11.0"
 VIAddVersionKey "LegalCopyright" "Omega Press PDF contributors"
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
@@ -36,11 +36,44 @@ Section "Omega Press PDF (required)" App
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  CreateShortcut "$SMPROGRAMS\Omega Press PDF.lnk" "$INSTDIR\OmegaPress.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "DisplayName" "Omega Press PDF"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "DisplayVersion" "3.8.0"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "DisplayVersion" "3.11.0"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "DisplayIcon" "$INSTDIR\OmegaPress.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
-Section "Show in Open with for PDFs and images" Association
+
+!macro ExplorerCommands EXT
+ !define OMEGAKEY "Software\Classes\SystemFileAssociations\.${EXT}\shell"
+ WriteRegStr HKCU "${OMEGAKEY}\OmegaPress.Open" "" "Open with Omega Press PDF"
+ WriteRegStr HKCU "${OMEGAKEY}\OmegaPress.Open" "Icon" '"$INSTDIR\OmegaPress.exe",0'
+ WriteRegStr HKCU "${OMEGAKEY}\OmegaPress.Open" "MultiSelectModel" "Document"
+ WriteRegStr HKCU "${OMEGAKEY}\OmegaPress.Open\command" "" '"$INSTDIR\OmegaPress.exe" -- "%1"'
+ WriteRegStr HKCU "${OMEGAKEY}\OmegaPress.Combine" "" "Combine files in Omega Press PDF"
+ WriteRegStr HKCU "${OMEGAKEY}\OmegaPress.Combine" "Icon" '"$INSTDIR\OmegaPress.exe",0'
+ WriteRegStr HKCU "${OMEGAKEY}\OmegaPress.Combine" "MultiSelectModel" "Document"
+ WriteRegStr HKCU "${OMEGAKEY}\OmegaPress.Combine\command" "" '"$INSTDIR\OmegaPress.exe" --omega-combine -- "%1"'
+ !undef OMEGAKEY
+!macroend
+!macro RemoveExplorerCommands EXT
+ DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.${EXT}\shell\OmegaPress.Open"
+ DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.${EXT}\shell\OmegaPress.Combine"
+!macroend
+Section "Explorer right-click menus and Open with" Association
+ SetRegView 64
+ !insertmacro ExplorerCommands pdf
+ !insertmacro ExplorerCommands jpg
+ !insertmacro ExplorerCommands jpeg
+ !insertmacro ExplorerCommands png
+ !insertmacro ExplorerCommands bmp
+ !insertmacro ExplorerCommands gif
+ !insertmacro ExplorerCommands tif
+ !insertmacro ExplorerCommands tiff
+ !insertmacro ExplorerCommands webp
+ !insertmacro ExplorerCommands avif
+ !insertmacro ExplorerCommands jpe
+ !insertmacro ExplorerCommands jfif
+ !insertmacro ExplorerCommands svg
+ !insertmacro ExplorerCommands ico
+ !insertmacro ExplorerCommands cur
  SetRegView 64
  WriteRegStr HKCU "Software\Classes\OmegaPress.Document" "" "Omega Press PDF"
  WriteRegStr HKCU "Software\Classes\OmegaPress.Document\DefaultIcon" "" '"$INSTDIR\OmegaPress.exe",0'
@@ -70,6 +103,21 @@ SectionEnd
 Section "Uninstall"
  SetShellVarContext current
  SetRegView 64
+ !insertmacro RemoveExplorerCommands pdf
+ !insertmacro RemoveExplorerCommands jpg
+ !insertmacro RemoveExplorerCommands jpeg
+ !insertmacro RemoveExplorerCommands png
+ !insertmacro RemoveExplorerCommands bmp
+ !insertmacro RemoveExplorerCommands gif
+ !insertmacro RemoveExplorerCommands tif
+ !insertmacro RemoveExplorerCommands tiff
+ !insertmacro RemoveExplorerCommands webp
+ !insertmacro RemoveExplorerCommands avif
+ !insertmacro RemoveExplorerCommands jpe
+ !insertmacro RemoveExplorerCommands jfif
+ !insertmacro RemoveExplorerCommands svg
+ !insertmacro RemoveExplorerCommands ico
+ !insertmacro RemoveExplorerCommands cur
  Delete "$DESKTOP\Omega Press PDF.lnk"
  Delete "$SMPROGRAMS\Omega Press PDF.lnk"
  DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "OmegaPress.Document"

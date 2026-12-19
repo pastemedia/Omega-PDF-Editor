@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {describeICC} from './pressroom.js'
 import * as M from './node_modules/mupdf/dist/mupdf.js'
 export function profile(bytes,name){
  const tag=i=>String.fromCharCode(...bytes.slice(i,i+4))
  if(bytes.length<132||tag(36)!=='acsp'||tag(16)!=='CMYK'||tag(12)!=='prtr'||new DataView(bytes.buffer,bytes.byteOffset).getUint32(0)!==bytes.length)throw Error('Select a valid CMYK output printer ICC profile.')
+ const info=describeICC(bytes)
  M.enableICC()
  const space=new M.ColorSpace(bytes,name)
  if(!space.isCMYK()){space.destroy();throw Error('Unsupported CMYK profile.')}
- return {space,bytes,name}
+ return {space,bytes,name,info}
 }
 export async function proof(src,indices,dpi,target,plates,notify,press=false){
  const out=new M.PDFDocument()

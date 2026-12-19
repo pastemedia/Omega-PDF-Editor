@@ -1,4 +1,4 @@
-OMEGA PRESS PDF | Windows x64 | version 3.8
+OMEGA PRESS PDF | Windows x64 | version 3.11
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
@@ -423,3 +423,38 @@ A fixed count fits artwork to the grid. Booklets use two positions and stickers 
 Click a preview item or type its original page number. Choose Portrait, Landscape or a turn.
 Changes apply to every occurrence of that source page for this layout session.
 Orientation adjusts the artwork within the slot. Check margins and bleed before printing.
+
+3.9 | Right-click commands
+Run Setup with Explorer right-click menus and Open with enabled. Your default PDF viewer stays unchanged.
+In Windows 11 use Show more options or Shift+F10. Select local PDFs or images and choose
+Open with Omega Press PDF for separate tabs, or Combine files in Omega Press PDF.
+Review the file order before creating a new PDF. Explorer may deliver files in a different order.
+For large selections use Add files in the Combine window. The portable ZIP does not register menus.
+Right-click a page in the sidebar or Pages window. Ctrl-click or Shift-click first to edit a group.
+Insert acts at the clicked page. Rotation, extraction, duplication and deletion apply to the selection.
+Duplicates flatten annotations and form fields. Delete requires confirmation and keeps at least one page.
+
+3.10 | Print production
+1. Load your press CMYK output profile or choose an embedded one. The selected target
+   persists across documents until reset. Assignment labels a copy without changing colour values.
+2. Soft proof compares screen RGB with simulated process colour. Hover for CMYK percentages
+   and total area coverage. Choose individual channels or highlight ink above the limit.
+3. Choose press check settings and confirm thresholds with your printer. Check all pages,
+   inspect findings in Soft proof and save a PDF or CSV. Peak coordinates are millimetres
+   from the visible top left. Rendered ink estimates include annotations.
+4. Export a separate converted PDF to change supported RGB paints and optional images.
+   The target replaces PDF/X output intents. Existing CMYK numbers are not reseparated.
+   Proof and flattened exports are raster files. Always validate a copy before delivery.
+
+3.11 | Machine and media profiles
+Open Print production > Output profile. Select a machine group and stock. Switching clears the active profile.
+For offset calibrated to FOGRA51 (premium coated) or FOGRA52 (white wood-free uncoated),
+choose Download to retrieve the original ECI ICC directly from https://eci.org on request.
+No customer document is sent. Profiles are not bundled. Both profiles specify 300% total dot area.
+A lower check threshold does not change the separation. Confirm actual ink limits with the operator.
+For other conditions, load a measured CMYK printer ICC. Use a unique setup name including machine,
+media brand/GSM, inks and screen or print mode. Set limits in Press checks, then Save profile & limits.
+Choose a saved entry and Load to reuse it offline. Saved files remain in this local app user profile.
+RGB driver profiles, DeviceLinks, proprietary RIP packages and white/varnish plates stay in the RIP.
+Never convert twice. For monochrome, use the controller or CTP black curve and verify a single K separation.
+The machine list is a planning aid based on the capacity report. No machine has been physically profiled.

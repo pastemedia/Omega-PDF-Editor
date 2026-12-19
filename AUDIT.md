@@ -65,3 +65,24 @@ Windows and physical printer/cutter validation remain outstanding.
 Responsive imposition controls, unit-aware stock comparison and page ranges.
 Test at actual size on your equipment before production. The preview warnings cover
 geometric fill and scaling, not device-specific colour, registration or RIP compatibility.
+
+## 3.9
+Per-user Explorer verbs for local PDF and image files. Document selection mode uses one
+launch per file and Windows may limit large selections. Installation and uninstallation
+require validation in Explorer. Browser tests cover thumbnail selection and page commands.
+
+## 3.10 colour and press checks
+Run node release/press40.mjs with a path to a valid CMYK printer ICC (defaults to Ghostscript default_cmyk.icc).
+The ICC header, tag table and bounds are checked before use. This is not exhaustive ICC validation.
+Screen rendering uses MuPDF defaults. The ICC header's preferred intent is informational.
+Proofs do not model physical paper, calibrated displays, overprint or separate spot plates.
+Sampled coverage may miss small details. The scan reduces resolution for large pages and reports
+actual sampling density. Presets are editable starting values. PDF/X review is not certification.
+Conversion supports direct page RGB text and paths, plus optional compatible 8-bit RGB images.
+Review masked images, shadings, forms, annotations, existing CMYK, spot inks and signatures separately.
+
+## 3.11
+Reference download requires an explicit click. ECI archive and ICC SHA-256 values are verified before use.
+PSO Coated v3 and PSO Uncoated v3 (FOGRA52) are supplied directly by ECI, not distributed in this package.
+Machine categories and suggested media do not establish compatibility. Confirm stock support, measurement
+condition, calibration and proof acceptance for each device. Press limits are preflight thresholds only.
