@@ -130,7 +130,7 @@ dialog{width:min(900px,92vw);border:none;border-radius:12px;padding:26px;color:#
 <label><input type=checkbox id="erase"> Remove object</label><p id="directNote"></p>
 <div id=actions30><button id="previewChange">Preview</button> <button class="primary" id="commit">Apply</button></div></div></div>
 <p>Supported page content only. Nested forms and complex text are excluded. Removal is not secure redaction.</p></dialog>
-<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.3 · RTX AI</span></footer>
+<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.4 · RTX AI</span></footer>
 <dialog id=combine42>
 <button id=exit42 style="float:right">Close</button>
 <h2>Combine files</h2>
@@ -169,6 +169,14 @@ dialog{width:min(900px,92vw);border:none;border-radius:12px;padding:26px;color:#
 </details>
 <label id=turnLabel33>Page rotation<select id=pageRot33><option value=0>0° · Upright</option><option value=90>90° clockwise</option><option value=180>180° upside down</option><option value=270>270° clockwise</option></select><input id=turn33 type=checkbox hidden></label>
 <label id=sigLabel33 hidden>Pages per signature<select id=sig33><option value=0>One booklet</option><option>4</option><option>8</option><option>12</option><option>16</option><option>20</option><option>24</option><option>32</option></select></label>
+<div id=bookOptPanel hidden><label>Binding<select id=binding33><option value=saddle>Saddle-stitch</option><option value=perfect>Perfect-bound</option></select></label><label>Creep<input id=creep33 type=number min=0 step=any value=0></label></div>
+<label id=gridOrderLabel>Reading order<select id=gridOrder><option value=lr-tb>Left → Right, Top → Bottom</option><option value=rl-tb>Right → Left, Top → Bottom</option><option value=tb-lr>Top → Bottom, Columns</option></select></label>
+<details id=prepressPanel><summary style="font-size:12px;font-weight:600;cursor:pointer;margin:6px 0">Duplex, fold &amp; slug line</summary>
+<label>Duplex flip<select id=duplexFlip><option value=long>Long-edge (standard)</option><option value=short>Short-edge (tumble 180°)</option></select></label>
+<div><label>Back shift X<input id=backShiftX type=number step=any value=0></label><label>Back shift Y<input id=backShiftY type=number step=any value=0></label></div>
+<label><input id=foldMarks type=checkbox> Centre fold line (spine)</label>
+<label><input id=slugLine type=checkbox> Sheet slug line</label>
+</details>
 <div id=trim33><label>Trim inset<input id=inset type=number placeholder=Auto step=any></label><label>Bleed<input id=bleed type=number value=0 step=any></label></div>
 <div id=gap33><label>Gripper · bottom<input id=grip33 type=number value=0 step=any></label><label id=extraLabel33>Extra gutter<input id=extra33 type=number value=0 step=any></label></div>
 <label><input type=checkbox id=marks checked> Crop and registration marks</label>

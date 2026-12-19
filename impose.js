@@ -147,6 +147,12 @@ export function layout(src,opt){
  const customBox=Boolean(customW>0&&customH>0)
  const rotInput=Number(opt.rotation)
  const baseRotation=book?0:([0,90,180,270].includes(rotInput)?rotInput:(opt.turn?90:0))
+ const binding=opt.binding==='perfect'?'perfect':'saddle'
+ const gridOrder=['lr-tb','rl-tb','tb-lr'].includes(opt.gridOrder)?opt.gridOrder:'lr-tb'
+ const creepPt=Math.max(0,(opt.creep||0)*pt)
+ const backShiftX=(opt.backShiftX||0)*pt
+ const backShiftY=(opt.backShiftY||0)*pt
+ const duplexShort=opt.duplexFlip==='short'
  function capacity(turn,rot=turn?90:0){
   const w=customBox?(turn?customH:customW):(turn?pages[0].h:pages[0].w)
   const h=customBox?(turn?customW:customH):(turn?pages[0].w:pages[0].h)
@@ -176,22 +182,42 @@ export function layout(src,opt){
  if(2*pad>=Math.min(w,h))throw Error('Inner padding is larger than the placed page size.')
  const mx=mL+(availW-cols*w-(cols-1)*gap)/2
  const my=bar+mT+(availH-rows*h-(rows-1)*gapY)/2
- const slots=cols*rows,groups=[]
+ const slots=cols*rows,groups=[],depths=[]
  if(book){
   const signature=opt.signature||Math.ceil(n/4)*4
   if(!Number.isInteger(signature)||signature<4||signature%4)throw Error('Signature size must be a multiple of four.')
   for(let start=0;start<n;start+=signature){
    const total=Math.ceil(Math.min(signature,n-start)/4)*4
-   for(let i=0;i<total/2;i+=2){
-    sides.push([start+total-1-i,start+i],[start+1+i,start+total-2-i])
-    groups.push(1+start/signature,1+start/signature)
+   const sheetCount=Math.max(1,total/4)
+   if(binding==='perfect'){
+    for(let s=0;s<sheetCount;s++){
+     const base=start+s*4
+     sides.push([base+3,base],[base+1,base+2])
+     groups.push(1+start/signature,1+start/signature)
+     depths.push(0,0)
+    }
+   }else{
+    for(let i=0;i<total/2;i+=2){
+     sides.push([start+total-1-i,start+i],[start+1+i,start+total-2-i])
+     groups.push(1+start/signature,1+start/signature)
+     const dNorm=sheetCount>1?(i/2)/(sheetCount-1):0
+     depths.push(dNorm,dNorm)
+    }
    }
   }
  }else if(opt.mode==='repeat'){
   for(let i=0;i<n;i++)sides.push(Array(slots).fill(i))
  }else{
   const depth=Math.ceil(n/slots)
-  for(let i=0;i<depth;i++)sides.push(Array.from({length:slots},(_,j)=>opt.mode==='stack'?j*depth+i:i*slots+j))
+  for(let i=0;i<depth;i++){
+   const arr=Array(slots)
+   for(let j=0;j<slots;j++){
+    const col=j%cols,row=Math.floor(j/cols)
+    const seq=gridOrder==='rl-tb'?row*cols+(cols-1-col):gridOrder==='tb-lr'?col*rows+row:j
+    arr[j]=opt.mode==='stack'?seq*depth+i:i*slots+seq
+   }
+   sides.push(arr)
+  }
  }
  const copies=opt.copies||1,passes=opt.mode==='repeat'?Math.ceil(copies/slots):copies
  const good=passes*sides.length/(book?2:1)
@@ -201,12 +227,17 @@ export function layout(src,opt){
  const unit=opt.unit||'mm',uFactor=unit==='in'?1/72:unit==='cm'?1/(pt*10):1/pt
  const uFmt=v=>(v*uFactor).toFixed(unit==='in'?3:2)
  const rotLabel=rotation===0?'Upright':rotation+'° clockwise'
- const summary=cols+' × '+rows+' · '+rotLabel+' · '+(scale*100).toFixed(scale===1?0:1)+'% scale · '+sides.length+' sides\n'+
+ const extras=[]
+ if(book&&binding==='perfect')extras.push('Perfect-bound')
+ if(book&&creepPt>0)extras.push('creep '+uFmt(creepPt)+' '+unit)
+ if(backShiftX||backShiftY)extras.push('duplex '+uFmt(backShiftX)+'/'+uFmt(backShiftY)+' '+unit)
+ if(duplexShort)extras.push('short-edge')
+ const summary=cols+' × '+rows+' · '+rotLabel+' · '+(scale*100).toFixed(scale===1?0:1)+'% scale · '+sides.length+' sides'+(extras.length?' · '+extras.join(' · '):'')+'\n'+
  (customBox?'Slot ':'Trim ')+uFmt(w)+' × '+uFmt(h)+' '+unit+(pad>0?' · pad '+uFmt(pad)+' '+unit:'')+(hasMarginOverride?' · custom margins':'')+' · '+utilisation.toFixed(1)+'% area · '+blanks+' blank positions\n'+
  good.toLocaleString()+' net sheets + '+waste.toLocaleString()+' extra = '+(good+waste).toLocaleString()+' sheets'+
  (opt.mode==='repeat'?' · '+(passes*slots-copies)+' surplus per design':'')+'\n'+
  missing+' pages without TrimBox · '+(opt.profile?'Assigning '+opt.profile.name:src.getTrailer().get('Root','OutputIntents').length?'Source output intent retained':'No output intent')
- return {pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,rotation,scale,groups,good,waste,passes,blanks}
+ return {pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,rotation,scale,groups,depths,binding,creepPt,backShiftX,backShiftY,duplexShort,gridOrder,good,waste,passes,blanks}
 }
 export function sheetCSV(plan,options){
  const {sides,cols,groups,pages,w,h,mx,my,gap,turn,passes}=plan
@@ -273,11 +304,24 @@ export function sheets(src,opt,plan,baked=false){
  const icc=out.addStream(opt.profile.bytes,{N:4,Alternate:'DeviceCMYK'})
  out.getTrailer().get('Root').put('OutputIntents',[{Type:'OutputIntent',S:'GTS_PDFX',OutputConditionIdentifier:out.newString('Custom'),Info:out.newString(opt.profile.name),DestOutputProfile:icc}])
  }else if(!intents.isNull())out.getTrailer().get('Root').put('OutputIntents',map.graftObject(intents))
- for(const side of sides){
+ for(let sideIdx=0;sideIdx<sides.length;sideIdx++){
+ const side=sides[sideIdx]
+ const isBack=sideIdx%2===1
+ const shiftX=isBack?(plan.backShiftX||0):0
+ const shiftY=isBack?(plan.backShiftY||0):0
+ const creepDepth=book&&plan.depths?plan.depths[sideIdx]||0:0
+ const creepShift=(plan.creepPt||0)*creepDepth
  const res={XObject:{}}
  let content='',cuts=''
+ if(isBack&&plan.duplexShort){
+  content+='q -1 0 0 -1 '+nums([W,H])+' cm\n'
+ }
  side.forEach((i,j)=>{
- const [x,y]=placement(plan,j,H)
+ let [x,y]=placement(plan,j,H)
+ x+=shiftX;y-=shiftY
+ if(book&&creepShift){
+  x+=j===0?creepShift:-creepShift
+ }
  if(marks)cuts+=marksFor(x,y,w,h,dPlaced,book,j)
  if(!pages[i])return
  const {matrix,outer}=pages[i]
@@ -303,9 +347,24 @@ export function sheets(src,opt,plan,baked=false){
  const clip=plan.shape?outline(x-d,y-d,w+2*d,h+2*d,plan.shape==='oval')+'W n ':book?nums([j===0?0:W/2,0,W/2,H])+' re W n ':''
  content+='q '+clip+nums(m)+' cm /P'+j+' Do Q\n'
  })
+ if(isBack&&plan.duplexShort)content+='Q\n'
+ if(opt.foldMarks){
+  if(!res.ColorSpace)res.ColorSpace={}
+  if(!res.ColorSpace.Register)res.ColorSpace.Register=['Separation','All','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[1,1,1,1],N:1}]
+  content+='q /Register CS 1 SCN 0.35 w [3 3] 0 d '+nums([W/2,0])+' m '+nums([W/2,H])+' l S Q\n'
+ }
  if(marks){
- res.ColorSpace={Register:['Separation','All','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[1,1,1,1],N:1}]}
+ res.ColorSpace={...(res.ColorSpace||{}),Register:['Separation','All','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[1,1,1,1],N:1}]}
  content+='q /Register CS 1 SCN 0.25 w\n'+cuts+target(3*pt,(H+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+target(W-3*pt,(H+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+'Q\n'
+ }
+ if(opt.slugLine){
+  res.Font={...(res.Font||{}),Slug:{Type:'Font',Subtype:'Type1',BaseFont:'Helvetica',Encoding:'WinAnsiEncoding'}}
+  const u=opt.unit||'in',uf=u==='in'?1/72:u==='cm'?1/(pt*10):1/pt
+  const face=book?(isBack?'Back':'Front'):'Side '+(sideIdx+1)
+  const sig=plan.groups?.[sideIdx]?' Sig '+plan.groups[sideIdx]:''
+  const txt=`Omega Press | Sheet ${book?1+Math.floor(sideIdx/2):sideIdx+1} (${face}${sig}) | ${plan.cols}x${plan.rows} | ${plan.rotation??0}deg | ${(W*uf).toFixed(2)}x${(H*uf).toFixed(2)} ${u}`
+  const safe=txt.replace(/[()\\]/g,'\\$&')
+  content+=`q 0 0 0 0.7 k BT /Slug 6 Tf 1 0 0 1 18 6 Tm (${safe}) Tj ET Q\n`
  }
  if(plan.dots?.length){
   content+='q 0 0 0 1 k\n'

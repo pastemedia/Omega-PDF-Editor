@@ -278,3 +278,47 @@ function makeSamplePDF(){
   console.log('Imposition 0/90/180/270 page rotations passed.')
  }finally{d.destroy()}
 }
+
+// 12. PDFPress Full Prepress Imposition: Creep, Perfect-Bound, Duplex, Fold Lines, Slug Line & Grid Order
+{
+ const d=new M.PDFDocument()
+ const f=d.addSimpleFont(new M.Font('Helvetica'))
+ for(let i=0;i<8;i++)d.insertPage(-1,d.addPage([0,0,288,432],0,{Font:{F1:f}},`BT /F1 18 Tf 40 200 Td (Page ${i+1}) Tj ET`))
+ const buf=d.saveToBuffer('compress');const src=M.Document.openDocument(buf.asUint8Array().slice(),'application/pdf')
+ buf.destroy();d.destroy()
+ try{
+  // Saddle-stitch booklet with creep, fold line, slug line, duplex shift & short-edge flip
+  const bookOpt={
+   mode:'book',unit:'in',book:true,auto:false,scaleToFit:true,binding:'saddle',creep:3,
+   signature:8,cols:2,rows:1,W:304.8,H:457.2,bleed:0,trim:null,marks:true,foldMarks:true,slugLine:true,
+   duplexFlip:'short',backShiftX:1.5,backShiftY:-1,grip:0,extra:0,copies:1,waste:0,bar:false
+  }
+  const bookPlan=layout(src,bookOpt)
+  assert.equal(bookPlan.sides.length,4)
+  assert.equal(bookPlan.depths[0],0)
+  assert.equal(bookPlan.depths[2],1)
+  assert.ok(bookPlan.summary.includes('creep'))
+  assert.ok(bookPlan.summary.includes('short-edge'))
+  const bookPdf=M.Document.openDocument(sheets(src,bookOpt,bookPlan),'application/pdf')
+  assert.equal(bookPdf.countPages(),4)
+  const slugHits=searchAllPages(bookPdf,'Omega Press')
+  assert.ok(slugHits.length>=4,'Expected slug line on all 4 imposed sides')
+  bookPdf.destroy()
+
+  // Perfect-bound signatures (sequential 4-page sections)
+  const perfPlan=layout(src,{...bookOpt,binding:'perfect',creep:0})
+  assert.deepEqual(perfPlan.sides[0],[3,0])
+  assert.deepEqual(perfPlan.sides[1],[1,2])
+  assert.deepEqual(perfPlan.sides[2],[7,4])
+  assert.deepEqual(perfPlan.sides[3],[5,6])
+  assert.ok(perfPlan.summary.includes('Perfect-bound'))
+
+  // Grid reading order: rl-tb and tb-lr
+  const rlPlan=layout(src,{mode:'grid',unit:'in',book:false,auto:false,scaleToFit:true,gridOrder:'rl-tb',cols:2,rows:2,W:457.2,H:304.8,bleed:0,trim:null,marks:false,grip:0,extra:0,copies:1,waste:0,bar:false})
+  assert.deepEqual(rlPlan.sides[0],[1,0,3,2])
+  const tbPlan=layout(src,{mode:'grid',unit:'in',book:false,auto:false,scaleToFit:true,gridOrder:'tb-lr',cols:2,rows:2,W:457.2,H:304.8,bleed:0,trim:null,marks:false,grip:0,extra:0,copies:1,waste:0,bar:false})
+  assert.deepEqual(tbPlan.sides[0],[0,2,1,3])
+
+  console.log('PDFPress full prepress imposition (creep, perfect-bound, duplex, fold, slug, order) passed.')
+ }finally{src.destroy()}
+}
