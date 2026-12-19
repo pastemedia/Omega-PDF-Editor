@@ -51,7 +51,40 @@ function widget(d,p,rect,name,kind,value){
  const ref=d.addObject(spec)
  fields.push(ref);page.get('Annots').push(ref)
 }
-export function annotate(d,i,r,type,text,value){
+function hexToRgb(hex,fallback=[.94,.16,.18]){
+ if(typeof hex!=='string'||!/^#[0-9a-f]{6}$/i.test(hex))return fallback
+ return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)
+}
+const stampColors={
+ APPROVED:[.05,.58,.32],
+ CONFIDENTIAL:[.80,.10,.15],
+ DRAFT:[.75,.42,.04],
+ FINAL:[.05,.38,.78],
+ PAID:[.04,.52,.45],
+ REVIEWED:[.42,.22,.78],
+ VOID:[.35,.38,.42]
+}
+export function deleteBookmark(d,targetPage,title){
+ const it=d.outlineIterator()
+ let removed=false
+ try{
+  const step=()=>{
+   while(true){
+    const item=it.item()
+    if(!item)break
+    const matchPage=item.page===targetPage||item.uri==='#page='+(targetPage+1)||Boolean(title&&item.title===title)
+    if(matchPage&&(!title||item.title===title)){
+     it.delete();removed=true;return
+    }
+    if(it.down()){step();if(removed)return;it.up()}
+    if(!it.next())break
+   }
+  }
+  step()
+ }finally{it.destroy()}
+ return removed
+}
+export function annotate(d,i,r,type,text,value,colorHex){
  const p=d.loadPage(i)
  try{
  if(type==='Bookmark'){
@@ -59,7 +92,20 @@ export function annotate(d,i,r,type,text,value){
  try{it.insert({title:text,uri:'#page='+(i+1),open:false})}finally{it.destroy()}
  return
  }
- if(!r||r[2]-r[0]<3||r[3]-r[1]<3)throw Error('Drag a rectangle on the page first.')
+ if(type==='Ink'){
+  const strokes=Array.isArray(value)?value:[]
+  if(!strokes.length)throw Error('Draw on the page first.')
+  const a=p.createAnnotation('Ink')
+  a.setFlags(4)
+  a.setInkList(strokes)
+  a.setColor(hexToRgb(colorHex,[.04,.38,.86]))
+  a.setBorderWidth(2.2)
+  if(text)a.setContents(text)
+  a.update();p.update();return
+ }
+ if(type==='Line'){
+  if(!r||Math.hypot(r[2]-r[0],r[3]-r[1])<3)throw Error('Drag a line on the page first.')
+ }else if(!r||r[2]-r[0]<3||r[3]-r[1]<3)throw Error('Drag a rectangle on the page first.')
  if(type==='Link'){
  const url=new URL(text)
  if(url.protocol!=='https:'||url.username||url.password)throw Error('Use a public HTTPS address without credentials.')
@@ -69,15 +115,47 @@ export function annotate(d,i,r,type,text,value){
  if(!/^[a-zA-Z0-9 _-]{1,64}$/.test(text))throw Error('Use a simple, unique field name.')
  widget(d,p,r,text,({Field:'Tx',Check:'Btn',Radio:'Radio',Dropdown:'Ch'})[type],value);return
  }
+ if(type==='Stamp'){
+  const label=(text||'APPROVED').toUpperCase().slice(0,20)
+  const [cr,cg,cb]=stampColors[label]||hexToRgb(colorHex,[.80,.10,.15])
+  const w=r[2]-r[0],h=r[3]-r[1]
+  const fs=Math.max(8,Math.min(h*0.48,w/(Math.max(label.length,4)*0.68)))
+  const safe=label.replace(/[()\\]/g,'\\$&')
+  const ap=d.addStream(
+   `q ${cr.toFixed(3)} ${cg.toFixed(3)} ${cb.toFixed(3)} RG 2.2 w 2 2 ${(w-4).toFixed(2)} ${(h-4).toFixed(2)} re S `+
+   `${cr.toFixed(3)} ${cg.toFixed(3)} ${cb.toFixed(3)} rg BT /F1 ${fs.toFixed(2)} Tf `+
+   `1 0 0 1 ${Math.max(4,(w-label.length*fs*0.56)/2).toFixed(2)} ${((h-fs*0.72)/2).toFixed(2)} Tm (${safe}) Tj ET Q`,
+   {Type:'XObject',Subtype:'Form',BBox:[0,0,w,h],Resources:{Font:{F1:{Type:'Font',Subtype:'Type1',BaseFont:'Helvetica-Bold',Encoding:'WinAnsiEncoding'}}}}
+  )
+  const pdfRect=M.Rect.transform(r,M.Matrix.invert(p.getTransform()))
+  const annot=d.addObject({Type:'Annot',Subtype:'Stamp',Name:label,Rect:pdfRect,F:4,Contents:d.newString(label),AP:{N:ap},P:p.getObject()})
+  const po=p.getObject()
+  if(po.get('Annots').isNull())po.put('Annots',d.newArray())
+  po.get('Annots').push(annot)
+  p.update();return
+ }
  const a=p.createAnnotation(type)
  a.setFlags(4)
  const [l,t,b,h]=r
  if(['Highlight','Underline','StrikeOut'].includes(type)){
  a.setQuadPoints([[l,t,b,t,l,h,b,h]])
- a.setColor(type==='Highlight'?[1,.86,0]:[.94,.16,.18])
- }else if(type==='Text'){a.setRect([l,t,l+20,t+20]);a.setColor([1,.78,0])}
- else a.setRect(r)
- if(text&&type!=='Redact')a.setContents(text)
+ a.setColor(hexToRgb(colorHex,type==='Highlight'?[1,.86,0]:[.94,.16,.18]))
+ }else if(type==='Text'){a.setRect([l,t,l+20,t+20]);a.setColor(hexToRgb(colorHex,[1,.78,0]))}
+ else if(type==='FreeText'){
+  a.setRect(r)
+  a.setDefaultAppearance('Helv',12,hexToRgb(colorHex,[.1,.1,.1]))
+  a.setBorderWidth(1)
+  a.setContents(text||'Note')
+ }else if(type==='Line'){
+  a.setLine([l,t],[b,h])
+  a.setColor(hexToRgb(colorHex,[.94,.16,.18]))
+  a.setBorderWidth(2)
+ }else if(type==='Square'||type==='Circle'){
+  a.setRect(r)
+  a.setColor(hexToRgb(colorHex,[.94,.16,.18]))
+  a.setBorderWidth(2)
+ }else a.setRect(r)
+ if(text&&!['Redact','FreeText'].includes(type))a.setContents(text)
  a.update();p.update()
  }finally{p.destroy()}
 }

@@ -24,21 +24,35 @@ function attach(d,p,bytes){
  o.put('Contents',arr)
  }finally{text.destroy()}
 }
-export async function recognize(d,pages,notify,language='eng'){
+export async function recognize(d,pages,notify,language='eng',useAiPreclean=false){
  const base=new URL('./ocr/',import.meta.url).href
  const worker=await Tesseract.createWorker(language.split('+'),1,{workerPath:base+'worker.min.js',workerBlobURL:false,corePath:base+'tesseract-core-lstm.wasm.js',langPath:base,cacheMethod:'none'})
+ let enhancer=null
+ if(useAiPreclean){
+  try{
+   const mod=await import('./enhance.js')
+   const model=await mod.loadEnhanceModel()
+   enhancer={fn:mod.enhanceGrayBytes,model}
+  }catch{enhancer=null}
+ }
  let count=0
  try{
  for(const i of pages){
- notify('Reading page '+(i+1)+'…')
+ notify('Reading page '+(i+1)+(enhancer?' (AI cleaned)':'')+'…')
  const p=d.loadPage(i)
  try{
  const st=p.toStructuredText('')
  try{if(st.asText().trim())continue}finally{st.destroy()}
- const [,,w,h]=p.getBounds(),z=Math.min(300/72,Math.sqrt(10000000/(w*h)))
+ const [,,w,h]=p.getBounds(),z=Math.min(300/72,Math.sqrt((enhancer?2500000:10000000)/(w*h)))
  const pm=p.toPixmap(M.Matrix.scale(z,z),M.ColorSpace.DeviceGray,false,false)
  let png
- try{png=pm.asPNG()}finally{pm.destroy()}
+ try{
+  if(enhancer){
+   const clean=enhancer.fn(pm.getPixels(),pm.getWidth(),pm.getHeight(),enhancer.model)
+   const tmp=new M.Pixmap(M.ColorSpace.DeviceGray,0,0,pm.getWidth(),pm.getHeight(),false)
+   try{tmp.getPixels().set(clean);png=tmp.asPNG()}finally{tmp.destroy()}
+  }else png=pm.asPNG()
+ }finally{pm.destroy()}
  const {data}=await worker.recognize(new Blob([png],{type:'image/png'}),{pdfTextOnly:true},{text:true,pdf:true})
  if(data.text.trim()){attach(d,p,data.pdf);count++}
  }finally{p.destroy()}

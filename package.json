@@ -1,6 +1,6 @@
 {
   "name": "omega-press-pdf", "productName":"Omega Press PDF",
-  "version": "2.27.0",
+  "version": "3.0.0",
   "description": "",
   "main": "main.cjs",
   "keywords": [],

@@ -341,3 +341,29 @@ body:not(.empty):has(#paper:hover):not(:has(dialog[open])) #pageInches{display:f
 #makeSheet{flex:1}
 #sheet #plan:empty{display:none}
 @media(max-height:810px){#sheet #guide33{font-size:11px}#sheet{padding:12px}#bar33{gap:4px}}
+
+/* v3.0 Acrobat-grade reader & editor controls */
+body.night #paper canvas#page{filter:invert(0.92) hue-rotate(180deg)}
+body.handMode #view{cursor:grab}
+body.handMode #view.panning{cursor:grabbing}
+body.handMode #paper canvas#page{cursor:grab}
+body.handMode #view.panning #paper canvas#page{cursor:grabbing}
+.inlineRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.inlineRow>*{flex:1;min-width:0}
+.inlineRow label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--minor)}
+.inlineRow input[type=color]{padding:2px;height:32px;width:44px;flex:none;cursor:pointer}
+.inlineCheck{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--minor);cursor:pointer}
+.inlineCheck input{width:auto;accent-color:var(--blue)}
+.metaGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.metaGrid label{display:block;font-size:12px;color:var(--minor)}
+.metaGrid input{display:block;width:100%;margin-top:4px;box-sizing:border-box}
+#docStatsGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:12px 0}
+#docStatsGrid div{background:var(--hover);border-radius:10px;padding:10px;font-size:12px;color:var(--minor)}
+#docStatsGrid b{display:block;font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
+#searchAllList{max-height:46vh;overflow:auto;display:grid;gap:6px;margin-top:10px}
+#searchAllList button{display:grid;grid-template-columns:72px 1fr;gap:10px;text-align:left;padding:8px 10px;align-items:center}
+#searchAllList button b{color:var(--blue);font-variant-numeric:tabular-nums}
+#searchAllList button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink);font-size:12px}
+#inkOverlay{position:absolute;inset:0;pointer-events:none;z-index:3}
+#shortcutsDlg{max-width:520px}
+#shortcutsDlg td:first-child{width:170px;white-space:nowrap}

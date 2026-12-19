@@ -1,0 +1,158 @@
+{
+  "model": "DocEnhanceNet",
+  "device": "NVIDIA GeForce RTX 3060",
+  "torch_version": "2.6.0+cu124",
+  "cuda_available": true,
+  "parameters": 1537,
+  "epochs": 28,
+  "train_samples": 1600,
+  "val_samples": 240,
+  "baseline_psnr_db": 10.85,
+  "best_val_psnr_db": 21.49,
+  "psnr_gain_db": 10.65,
+  "train_seconds": 15.26,
+  "peak_vram_mb": 75.0,
+  "weights_bytes": 14610,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 0.1384,
+      "val_psnr": 18.66
+    },
+    {
+      "epoch": 2,
+      "loss": 0.0912,
+      "val_psnr": 19.32
+    },
+    {
+      "epoch": 3,
+      "loss": 0.08577,
+      "val_psnr": 19.64
+    },
+    {
+      "epoch": 4,
+      "loss": 0.08245,
+      "val_psnr": 20.0
+    },
+    {
+      "epoch": 5,
+      "loss": 0.08035,
+      "val_psnr": 20.19
+    },
+    {
+      "epoch": 6,
+      "loss": 0.07835,
+      "val_psnr": 20.0
+    },
+    {
+      "epoch": 7,
+      "loss": 0.07727,
+      "val_psnr": 20.46
+    },
+    {
+      "epoch": 8,
+      "loss": 0.07534,
+      "val_psnr": 20.67
+    },
+    {
+      "epoch": 9,
+      "loss": 0.07413,
+      "val_psnr": 20.83
+    },
+    {
+      "epoch": 10,
+      "loss": 0.07219,
+      "val_psnr": 20.87
+    },
+    {
+      "epoch": 11,
+      "loss": 0.07078,
+      "val_psnr": 21.0
+    },
+    {
+      "epoch": 12,
+      "loss": 0.06992,
+      "val_psnr": 21.04
+    },
+    {
+      "epoch": 13,
+      "loss": 0.06963,
+      "val_psnr": 21.06
+    },
+    {
+      "epoch": 14,
+      "loss": 0.06837,
+      "val_psnr": 21.04
+    },
+    {
+      "epoch": 15,
+      "loss": 0.06804,
+      "val_psnr": 21.26
+    },
+    {
+      "epoch": 16,
+      "loss": 0.06714,
+      "val_psnr": 21.07
+    },
+    {
+      "epoch": 17,
+      "loss": 0.067,
+      "val_psnr": 21.35
+    },
+    {
+      "epoch": 18,
+      "loss": 0.06631,
+      "val_psnr": 21.38
+    },
+    {
+      "epoch": 19,
+      "loss": 0.06595,
+      "val_psnr": 21.43
+    },
+    {
+      "epoch": 20,
+      "loss": 0.06576,
+      "val_psnr": 21.46
+    },
+    {
+      "epoch": 21,
+      "loss": 0.06543,
+      "val_psnr": 21.47
+    },
+    {
+      "epoch": 22,
+      "loss": 0.06534,
+      "val_psnr": 21.28
+    },
+    {
+      "epoch": 23,
+      "loss": 0.06529,
+      "val_psnr": 21.44
+    },
+    {
+      "epoch": 24,
+      "loss": 0.06508,
+      "val_psnr": 21.42
+    },
+    {
+      "epoch": 25,
+      "loss": 0.065,
+      "val_psnr": 21.49
+    },
+    {
+      "epoch": 26,
+      "loss": 0.06496,
+      "val_psnr": 21.49
+    },
+    {
+      "epoch": 27,
+      "loss": 0.06491,
+      "val_psnr": 21.49
+    },
+    {
+      "epoch": 28,
+      "loss": 0.0649,
+      "val_psnr": 21.49
+    }
+  ]
+}

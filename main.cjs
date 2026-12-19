@@ -44,12 +44,12 @@ else{
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true}))
  protocol.handle('omega',async req=>{
  const url=new URL(req.url),key=url.pathname.slice(1)
- const mime={html:'text/html',css:'text/css',js:'text/javascript',wasm:'application/wasm',svg:'image/svg+xml',gz:'application/octet-stream'}[path.extname(key).slice(1)]
+ const mime={html:'text/html',css:'text/css',js:'text/javascript',json:'application/json',wasm:'application/wasm',svg:'image/svg+xml',gz:'application/octet-stream'}[path.extname(key).slice(1)]
  if(url.host!=='app'||typeof mime!=='string'||!/^[A-Za-z0-9_./-]+$/.test(key)||key.includes('..'))return new Response(null,{status:403})
  try{return new Response(await fs.readFile(path.join(__dirname,key)),{headers:{'Content-Type':mime}})}
  catch{return new Response(null,{status:404})}
  })
- win=new BrowserWindow({width:1400,height:900,minWidth:960,minHeight:640,autoHideMenuBar:true,backgroundColor:'#f6f7f9',icon:path.join(__dirname,'omega.ico'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false}})
+ win=new BrowserWindow({width:1400,height:900,minWidth:960,minHeight:640,autoHideMenuBar:true,backgroundColor:'#f6f7f9',icon:path.join(__dirname,'omega.ico'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,spellcheck:false}})
  // A cancelled close must not destroy a running export.
  win.on('close',event=>{
   if(output||writing){

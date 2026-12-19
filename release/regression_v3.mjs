@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import * as M from '../node_modules/mupdf/dist/mupdf.js'
+import {
+ getMetadata,setMetadata,getDocStats,searchAllPages,
+ insertBlankPage,duplicatePage,reversePages,rotateAllPages,applyHeadersFooters
+} from '../reader.js'
+import {annotate,deleteBookmark} from '../review.js'
+import {runEnhanceGray,setEnhanceModel,enhanceGrayBytes} from '../enhance.js'
+
+const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
+
+function makeSamplePDF(){
+ const d=new M.PDFDocument()
+ const font=d.addSimpleFont(new M.Font('Helvetica'))
+ const p1=d.addPage([0,0,595,842],0,{Font:{F1:font}},'BT /F1 16 Tf 50 750 Td (Omega Press PDF Invoice 2026) Tj ET')
+ const p2=d.addPage([0,0,595,842],0,{Font:{F1:font}},'BT /F1 14 Tf 50 750 Td (Second Page Total Invoice 990) Tj ET')
+ d.insertPage(-1,p1);d.insertPage(-1,p2)
+ const buf=d.saveToBuffer('compress')
+ const bytes=buf.asUint8Array().slice()
+ buf.destroy();d.destroy()
+ return M.Document.openDocument(bytes,'application/pdf')
+}
+
+// 1. Metadata & Stats
+{
+ const d=makeSamplePDF()
+ try{
+  setMetadata(d,{Title:'Audit Report',Author:'Omega Team',Subject:'PDF Test',Keywords:'omega,pdf,ai'})
+  const m=getMetadata(d)
+  assert.equal(m.Title,'Audit Report')
+  assert.equal(m.Author,'Omega Team')
+  assert.equal(m.Keywords,'omega,pdf,ai')
+  const st=getDocStats(d)
+  assert.equal(st.pages,2)
+  assert.ok(st.words>=8,'Expected word count >= 8')
+  assert.equal(st.encrypted,false)
+ }finally{d.destroy()}
+ console.log('Metadata and document stats checks passed.')
+}
+
+// 2. Search All Pages
+{
+ const d=makeSamplePDF()
+ try{
+  const hits=searchAllPages(d,'Invoice')
+  assert.equal(hits.length,2)
+  assert.equal(hits[0].page,0)
+  assert.equal(hits[1].page,1)
+  assert.ok(hits[0].snippet.includes('Invoice'))
+ }finally{d.destroy()}
+ console.log('Search all pages checks passed.')
+}
+
+// 3. Page Operations (Insert Blank, Duplicate, Reverse, Rotate All)
+{
+ const d=makeSamplePDF()
+ try{
+  insertBlankPage(d,0,400,600)
+  assert.equal(d.countPages(),3)
+  duplicatePage(d,0)
+  assert.equal(d.countPages(),4)
+  reversePages(d)
+  assert.equal(d.countPages(),4)
+  rotateAllPages(d,90)
+  for(let i=0;i<d.countPages();i++){
+   assert.equal(d.findPage(i).get('Rotate').asNumber(),90)
+  }
+ }finally{d.destroy()}
+ console.log('Blank page, duplicate, reverse and rotate-all checks passed.')
+}
+
+// 4. Headers, Footers & Bates Numbering
+{
+ const d=makeSamplePDF()
+ try{
+  const n=applyHeadersFooters(d,[0,1],{
+   headerCenter:'CONFIDENTIAL',
+   footerLeft:'Page {page} of {pages}',
+   footerRight:'{bates}',
+   batesPrefix:'OMG-',
+   batesStart:101,
+   batesDigits:5,
+   date:'2026-12-19',
+   fontSize:10,
+   marginMm:10,
+   color:'#1e293b'
+  })
+  assert.equal(n,2)
+  const hits=searchAllPages(d,'OMG-00102')
+  assert.equal(hits.length,1)
+  assert.equal(hits[0].page,1)
+ }finally{d.destroy()}
+ console.log('Headers, footers and Bates numbering checks passed.')
+}
+
+// 5. Extended Annotations & Bookmark Delete
+{
+ const d=makeSamplePDF()
+ try{
+  annotate(d,0,[40,40,180,90],'FreeText','Review note','', '#0b63db')
+  annotate(d,0,[60,120,220,170],'Stamp','APPROVED','','#0f9d58')
+  annotate(d,0,[80,200,200,260],'Square','','','#e11d48')
+  annotate(d,0,[240,200,320,280],'Circle','','','#e11d48')
+  annotate(d,0,[80,300,280,300],'Line','','','#334155')
+  annotate(d,0,null,'Ink','Sig',[[[50,350],[80,360],[120,340]]], '#0b63db')
+  const p=d.loadPage(0)
+  const types=p.getAnnotations().map(a=>a.getType())
+  p.destroy()
+  for(const t of ['FreeText','Stamp','Square','Circle','Line','Ink']){
+   assert.ok(types.includes(t),'Missing annotation type '+t)
+  }
+  annotate(d,0,null,'Bookmark','Chapter 1')
+  assert.equal(d.loadOutline().length,1)
+  assert.equal(deleteBookmark(d,0,'Chapter 1'),true)
+ }finally{d.destroy()}
+ console.log('Extended annotations (FreeText, Stamp, Square, Circle, Line, Ink) and bookmark delete passed.')
+}
+
+// 6. GPU-Trained DocEnhanceNet Offline Inference Check
+{
+ const raw=await fs.readFile(path.join(root,'models','doc_enhance.json'),'utf8')
+ const model=JSON.parse(raw)
+ assert.equal(model.name,'DocEnhanceNet')
+ assert.equal(model.layers.length,3)
+ setEnhanceModel(model)
+ const w=32,h=32
+ const degraded=new Uint8Array(w*h)
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  // Darkened gray background (190) with dim text stroke (90)
+  degraded[y*w+x]=(y>=12&&y<=18&&x>=6&&x<=26)?90:190
+ }
+ const out=enhanceGrayBytes(degraded,w,h,model)
+ assert.equal(out.length,w*h)
+ const bgMean=out[0]
+ const inkMean=out[15*w+15]
+ assert.ok(Number.isFinite(bgMean)&&Number.isFinite(inkMean))
+ assert.ok(bgMean>inkMean,'Enhanced background must stay brighter than ink')
+ assert.ok(bgMean-inkMean>=100,'Expected strong contrast preserved/enhanced')
+ const fOut=runEnhanceGray(new Float32Array(w*h).fill(0.5),w,h,model)
+ assert.ok(fOut.every(v=>v>=0&&v<=1&&Number.isFinite(v)))
+ console.log(`DocEnhanceNet offline JS inference passed (bg=${bgMean}, ink=${inkMean}, contrast=${bgMean-inkMean}).`)
+}

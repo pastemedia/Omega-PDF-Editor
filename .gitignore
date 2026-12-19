@@ -5,3 +5,6 @@ node_modules/
 *.pfx
 .env
 __pycache__/
+
+training/.venv/
+training/checkpoints/
