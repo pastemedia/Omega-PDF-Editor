@@ -1,4 +1,4 @@
-OMEGA PRESS PDF | Windows x64 | version 3.21
+OMEGA PRESS PDF | Windows x64 | version 3.22
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
@@ -492,3 +492,18 @@ validity, legal identity or eligibility for a specific e-filing portal.
 Digital starts at 12 x 18 in and 2% extra stock. Offset starts at B2 (700 x 500 mm), 12 mm bottom gripper, a 9 mm CMYK strip and 5% extra. Choosing a preset resets sheet geometry, scaling, back shifts and marks. These are starting points. Confirm your machine margins, gripper, stock and bleed. Custom keeps current dimensions and shows all stock families.
 Compare sheets tests the selected pages in both stock orientations. Picking an option switches to automatic capacity without sheet scaling. Check custom slot sizes and label fitting in preview. Paper area rankings include extra stock and setup sheets. Full-sheet label runs prioritize number up.
 For two-sided cards use Repeat and Pair fronts & backs. Select consecutive front and back designs in pairs and print the PDF duplex at actual size for the stated number of sets. Check registration on a proof first. Advanced controls include flip and back offsets. Paper & run estimate uses your sheet and impression rates in the same currency. Cost excludes setup impressions, plates, finishing and taxes.
+
+3.22 | Two-sided jobs and mixed label quantities
+In Print layout choose Combine, Repeat or Cut & stack and enable Two-sided printing.
+Select alternating fronts and backs, all fronts followed by all backs, or one
+common back on the last selected page. The first two options need an even page count.
+Choose the sheet flip to match the press. Auto rotates backs 180 degrees for
+short-edge jobs and 0 degrees for long-edge jobs. Override this if your driver
+rotates the back. Check the paired page numbers and print the current sheet on
+both sides before running the job. Moving a paired item moves its reverse too.
+For separate passes export fronts, then backs in normal or reversed sheet order
+according to how you reload the stack.
+
+In Stickers choose Different quantities per design. Enter one count per selected
+page in order, e.g. 10,25,7. Use zero to skip a page. Designs share a finished size.
+Check the crop warning and inspect edges before printing.

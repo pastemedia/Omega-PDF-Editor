@@ -167,7 +167,7 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <label><input type=checkbox id="erase"> Remove object</label><p id="directNote"></p>
 <div id=actions30><button id="previewChange">Preview</button> <button class="primary" id="commit">Apply</button></div></div></div>
 <p>Supported page content only. Nested forms and complex text are excluded. Removal is not secure redaction.</p></dialog>
-<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.21 · RTX AI</span></footer>
+<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.22 · RTX AI</span></footer>
 <dialog id=combine42>
 <button id=exit42 style="float:right">Close</button>
 <h2>Combine files</h2>
@@ -185,7 +185,11 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <div id=pressStart51><label>Press setup<select id=press51><option value=custom>Custom</option><option value=digital>Digital</option><option value=offset>Offset</option></select></label><button id=compare51>Compare sheets</button></div>
 <small id=pressHint51></small>
 <article id=choices51 hidden></article>
-<label id=pairRow51 hidden><input type=checkbox id=pair51> Pair fronts &amp; backs (1/2, 3/4…)</label>
+<label id=pairRow51 hidden><input type=checkbox id=pair51> Two-sided printing</label>
+<article id=pairSetup52 hidden>
+<label>Source order<select id=pairOrder52><option value=alternate>Front, back, front, back</option><option value=split>All fronts, then all backs</option><option value=common>Last page is the common back</option></select></label>
+<div><label>Sheet flip<select id=flip52><option value=long>Long edge</option><option value=short>Short edge</option></select></label><label>Rotate backs<select id=turn52><option value=auto>Auto</option><option value=0>0°</option><option value=180>180°</option></select></label></div>
+<small id=pairInfo52></small></article>
 <details id=run51><summary>Paper &amp; run estimate</summary>
 <div><label>Paper GSM<input id=gsm51 type=number min=1 max=3000 placeholder="Optional"></label><label>Setup sheets<input id=makeReady51 type=number min=0 max=100000 value=0></label></div>
 <div><label>Cost per sheet<input id=price51 type=number min=0 step=any placeholder="Optional"></label><label>Cost per side<input id=click51 type=number min=0 step=any placeholder="Optional"></label></div>
@@ -209,7 +213,8 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <div><label>Edge margin<input id=margin34 type=number value=0.197 step=any></label><label>Gap X<input id=space34 type=number value=0.118 step=any></label><label>Gap Y<input type=number id=gapY47 step=any placeholder="= X"></label></div><div><label>Bleed<input id=bleed34 type=number value=0 step=any></label><button id=best47>Compare paper sizes</button></div><div id=stocks47 hidden></div>
 <label>Artwork<select id=fit34><option value=cover>Fill the shape (crop edges)</option><option value=contain>Show all artwork (may leave space)</option></select></label>
 <label id=corner35><input type=checkbox id=dots35 checked> Add four 5 mm dots for a cutter</label>
-<label>Print quantity<select id=pack34><option value=full>One full sheet per design</option><option value=exact>Exact copies · separate designs</option><option value=mix>Exact copies · mix designs</option></select></label>
+<label>Print quantity<select id=pack34><option value=full>One full sheet per design</option><option value=exact>Exact copies · separate designs</option><option value=mix>Exact copies · mix designs</option><option value=quantities>Different quantities per design</option></select></label>
+<label id=quantRow52 hidden>Copies in source page order<input id=quant52 type=text placeholder="100, 50, 25" autocomplete=off><small id=quantHint52></small></label>
 </section>
 <label id=count38>Pages per sheet<select id=up38><option value=auto>As many as fit</option><option value=1>1 page</option><option value=2>2 pages</option><option value=3>3 pages</option><option value=4>4 pages</option><option value=6>6 pages</option><option value=8>8 pages</option><option value=9>9 pages</option><option value=12>12 pages</option><option value=16>16 pages</option><option value=custom>Custom grid</option></select></label>
 <div id=grid33><label>Columns<input type=number id=cols value=2></label><label>Rows<input type=number id=rows value=1></label><label><input id=auto33 type=checkbox> Auto fit</label></div>
@@ -252,7 +257,7 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <div id=proof33><div id=bar33><button id=prev33 aria-label="Previous side">‹</button><input type=number min=1 value=1 id=side33 aria-label="Sheet side"><span id=count33></span><button id=next33 aria-label="Next side">›</button><button id=render33>Show layout</button><button id=arrange47 title="Drag pages on the sheet to swap positions" aria-pressed=true>Swap items</button><button id=resetOrder47 title="Restore automatic page order" hidden>Reset order</button><label><input type=checkbox id=guides47> Guides</label><label><input type=checkbox id=ids47> Page numbers</label><select id=zoom47 aria-label="Sheet zoom"><option value=1>Fit sheet</option><option value=1.5>1.5×</option><option value=2>2×</option><option value=3>3×</option><option value=4>4×</option></select></div>
 <section id=rotate38><label>Page <input type=number id=source38 min=1 value=1 aria-label="Source page"></label><label>Orientation <select id=angle38 aria-label="Orientation for this source page"><option value=portrait>Portrait</option><option value=landscape>Landscape</option><option value=0>No extra turn</option><option value=90>90° right</option><option value=180>180°</option><option value=270>90° left</option></select></label><button id=clear38>Reset rotations</button><span id=hint38>Click artwork to select a page</span></section>
 <div id=stage47><canvas id=canvas33 aria-label="Sheet preview"></canvas><div id=empty47 hidden></div></div><div id=metrics47></div><div id=caption33></div>
-<div id=check36 role=status hidden></div><button id=fix37 hidden></button><p id=result37 class=easyOnly37 role=status></p><div id=plan role=status></div><div id=actions47><button class=primary id=makeSheet>Save print PDF</button> <button hidden id=cut34>Save cut lines</button> <button id=csv33>Layout CSV</button><button id=ticket36>Job ticket</button></div>
+<div id=check36 role=status hidden></div><button id=fix37 hidden></button><p id=result37 class=easyOnly37 role=status></p><div id=plan role=status></div><div id=actions47><select hidden id=export52 aria-label="Sides to save"><option value=all>All sides</option><option value=proof>Current sheet · both sides</option><option value=front>Fronts only</option><option value=back>Backs only</option><option value=reverse>Backs · reverse order</option></select><button class=primary id=makeSheet>Save print PDF</button> <button hidden id=cut34>Save cut lines</button> <button id=csv33>Layout CSV</button><button id=ticket36>Job ticket</button></div>
 </div></div>
 
 </dialog>
@@ -328,7 +333,7 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <section class=tbCard><h3>Gang-Run Slot Balancer &amp; T-Cut</h3><div class=inlineRow><input id=tbGangQty value="500,300,150,50" placeholder="Quantities CSV"><label>Slots<input id=tbGangSlots type=number min=1 value=8 style="width:60px"></label><button id=tbCalcGang class=primary>Balance</button></div><pre id=tbGangOut style="font-size:11px;margin:4px 0 0;white-space:pre-wrap;color:var(--ink)"></pre></section>
 </div></dialog>
 <dialog id=aboutDlg style="max-width:560px"><button style="float:right" id=aboutClose>Close</button>
-<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px"><img src="omega.svg" width="52" height="52" alt=""><div><h2 style="margin:0">Omega Press PDF</h2><div id=aboutVersion style="color:var(--minor);font-size:13px">Version 3.21.0 · Offline Desktop Edition</div></div></div>
+<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px"><img src="omega.svg" width="52" height="52" alt=""><div><h2 style="margin:0">Omega Press PDF</h2><div id=aboutVersion style="color:var(--minor);font-size:13px">Version 3.22.0 · Offline Desktop Edition</div></div></div>
 <p style="line-height:1.6">Free, offline PDF reader, editor, and prepress imposition studio for Windows x64. Built with Electron, MuPDF 1.28.6, Tesseract OCR (EN/HI/BN), and <strong>DocEnhanceNet</strong> (NVIDIA RTX 3060 GPU-trained, +10.65 dB PSNR).</p>
 <div id=aboutRuntime style="font-size:12px;color:var(--minor);background:var(--hover);padding:10px;border-radius:10px;margin:10px 0"></div>
 <hr><h3>Updates from GitHub</h3>

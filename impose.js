@@ -53,18 +53,29 @@ export function labelLayout(pages,opt){
   for(const x of [dx,W*pt-dx])for(const y of [dy,H*pt-dy])dots.push({x,y,r:radius*pt})
  }
  const n=pages.length,sides=[]
- const full=packing==='full',mixed=packing==='mix'
- const copies=full?slots:quantity,total=n*copies
+ const custom=packing==='quantities',full=packing==='full',mixed=packing==='mix'||custom
+ if(custom&&(opt.quantities?.length!==n||opt.quantities.some(v=>!Number.isSafeInteger(v)||v<0||v>200000)||!opt.quantities.some(Boolean)))throw Error('Enter '+n+' whole quantities, separated by commas. Use 0 to skip a design and include at least one positive quantity.')
+ const copies=full?slots:quantity,total=custom?opt.quantities.reduce((sum,v)=>sum+v,0):n*copies
  const good=mixed?Math.ceil(total/slots):Math.ceil(copies/slots)*n
  if(total>200000||good>5000)throw Error('Split this run into smaller batches or use one full sheet per design.')
+ let design=0,left=opt.quantities?.[0]
  for(let s=0;s<good;s++){
+  if(custom){
+   const side=[]
+   while(side.length<slots&&design<n){
+    if(!left){left=opt.quantities[++design];continue}
+    side.push(design);left--
+   }
+   sides.push(side)
+   continue
+  }
   const per=Math.ceil(copies/slots),offset=(mixed?s:s%per)*slots
   const count=Math.min(slots,(mixed?total:copies)-offset)
   sides.push(Array.from({length:count},(_,j)=>mixed?(offset+j)%n:Math.floor(s/per)))
  }
  const waste=Math.ceil(good*opt.waste/100)
  const summary=cols+' × '+rows+' · '+slots+' per full sheet · '+(turn?'90° clockwise':'Upright')+'\n'+
-  itemW+' × '+itemH+' mm · '+copies+' per design · '+total.toLocaleString()+' items\n'+
+  itemW+' × '+itemH+' mm · '+(custom?'Mixed quantities':copies+' per design')+' · '+total.toLocaleString()+' items\n'+
   good+' print sheets + '+waste+' extra = '+(good+waste)+' sheets of stock'
  return {pages,sides,w,h,mx,my,gap,gapY,dots,summary,cols,rows,turn,groups:[],good,waste,passes:1,blanks:slots*good-total,shape}
 }
@@ -83,9 +94,33 @@ export function hitTestSlot(plan,sideLength,ptX,ptY){
  }
  return -1
 }
+// Flip positions across the physical sheet edge. Never reflect the artwork.
+export function partnerSlot(plan,j){
+ const {cols,rows,mirrorRows}=plan
+ const row=Math.floor(j/cols),col=j%cols
+ return mirrorRows?(rows-1-row)*cols+col:row*cols+cols-1-col
+}
+export function outputSides(plan,selection,current){
+ if(selection==='proof'){
+  const front=current-current%2
+  return [front,front+1]
+ }
+ const indices=plan.sides.map((_,i)=>i)
+ if(selection==='front')return indices.filter(i=>i%2===0)
+ if(selection==='back'||selection==='reverse'){
+  const backs=indices.filter(i=>i%2===1)
+  return selection==='reverse'?backs.reverse():backs
+ }
+ return indices
+}
 export function swapSlots(plan,sideIndex,fromSlot,toSlot){
  const side=plan?.sides?.[sideIndex]
  if(!side||fromSlot===toSlot||fromSlot<0||toSlot<0||fromSlot>=side.length||toSlot>=side.length)return false
+ if(plan.paired){
+  const other=plan.sides[sideIndex^1],a=partnerSlot(plan,fromSlot),b=partnerSlot(plan,toSlot)
+  if(!other)return false
+  const partner=other[a];other[a]=other[b];other[b]=partner
+ }
  const tmp=side[fromSlot]
  side[fromSlot]=side[toSlot]
  side[toSlot]=tmp
@@ -201,6 +236,23 @@ export function layout(src,opt){
  const mx=opt.paired||backupMethod==='work-turn'?(W*pt-cols*w-(cols-1)*gap)/2:mL+(availW-cols*w-(cols-1)*gap)/2
  const my=opt.paired||backupMethod==='work-tumble'?(H*pt-rows*h-(rows-1)*gapY)/2:bar+mT+(availH-rows*h-(rows-1)*gapY)/2
  const slots=cols*rows,groups=[],depths=[]
+ const paired=Boolean(opt.paired)
+ const common=opt.pairOrder==='common'
+ if(paired&&(!['grid','stack','repeat'].includes(opt.mode)||n<2||(!common&&n%2)))throw Error('Choose complete front/back pairs or use a shared last page.')
+ const items=paired?(common?n-1:n/2):n
+ const mirrorRows=duplexShort?W<=H:W>H
+ const backTurn=opt.backTurn===0||opt.backTurn===180?opt.backTurn:(duplexShort?180:0)
+ function place(itemsOnSheet){
+  if(!paired){sides.push(itemsOnSheet);return}
+  const front=Array(slots).fill(-1),back=Array(slots).fill(-1)
+  itemsOnSheet.forEach((id,j)=>{
+   if(id<0||id>=items)return
+   const split=opt.pairOrder==='split'
+   front[j]=common||split?id:2*id
+   back[partnerSlot({cols,rows,mirrorRows},j)]=common?n-1:split?id+items:2*id+1
+  })
+  sides.push(front,back)
+ }
  if(book){
   const signature=opt.signature||Math.ceil(n/4)*4
   if(!Number.isInteger(signature)||signature<4||signature%4)throw Error('Signature size must be a multiple of four.')
@@ -226,11 +278,11 @@ export function layout(src,opt){
    }
   }
  }else if(opt.mode==='repeat'){
-  for(let i=0;i<n;i++)sides.push(Array(slots).fill(i))
+  for(let i=0;i<items;i++)place(Array(slots).fill(i))
  }else{
-  const batchSize=opt.mode==='stack'&&opt.cutStackBatch>0?Math.max(slots,Math.ceil(opt.cutStackBatch/slots)*slots):n
-  for(let start=0;start<n;start+=batchSize){
-   const chunk=Math.min(batchSize,n-start)
+  const batchSize=opt.mode==='stack'&&opt.cutStackBatch>0?Math.max(slots,Math.ceil(opt.cutStackBatch/slots)*slots):items
+  for(let start=0;start<items;start+=batchSize){
+   const chunk=Math.min(batchSize,items-start)
    const depth=Math.ceil(chunk/slots)
    for(let i=0;i<depth;i++){
     const arr=Array(slots)
@@ -240,15 +292,14 @@ export function layout(src,opt){
      const local=opt.mode==='stack'?seq*depth+i:i*slots+seq
      arr[j]=opt.cutStackBatch>0?(local<chunk?start+local:-1):start+local
     }
-    sides.push(arr)
+    place(arr)
    }
   }
  }
  const copies=opt.copies||1,passes=opt.mode==='repeat'?Math.ceil(copies/slots):copies
- if(opt.paired&&(opt.mode!=='repeat'||n%2))throw Error('Choose complete front/back page pairs for Repeat.')
  const good=passes*sides.length/(book||opt.paired?2:1)
  const waste=Math.ceil(good*(opt.waste||0)/100)
- const blanks=opt.mode==='repeat'?0:sides.length*slots-n
+ const blanks=opt.mode==='repeat'?0:sides.length*slots-(paired?items*2:n)
  const utilisation=100*w*h*slots/(W*H*pt*pt)
  const unit=opt.unit||'mm',uFactor=unit==='in'?1/72:unit==='cm'?1/(pt*10):1/pt
  const uFmt=v=>(v*uFactor).toFixed(unit==='in'?3:2)
@@ -265,7 +316,7 @@ export function layout(src,opt){
  good.toLocaleString()+' net sheets + '+waste.toLocaleString()+' extra = '+(good+waste).toLocaleString()+' sheets'+
  (opt.mode==='repeat'?' · '+(passes*slots-copies)+' surplus per design':'')+'\n'+
  missing+' pages without TrimBox · '+(opt.profile?'Assigning '+opt.profile.name:src.getTrailer().get('Root','OutputIntents').length?'Source output intent retained':'No output intent')
- return {pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,rotation,scale,groups,depths,binding,rtl,creepPt,creepMode,backupMethod,backShiftX,backShiftY,duplexShort,gridOrder,good,waste,passes,blanks}
+ return {paired,mirrorRows,backTurn,items,pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,rotation,scale,groups,depths,binding,rtl,creepPt,creepMode,backupMethod,backShiftX,backShiftY,duplexShort,gridOrder,good,waste,passes,blanks}
 }
 function placedAngle(plan,page){
  return ((plan.rotation??(plan.turn?90:0))+(page?.offset||0))%360
@@ -278,7 +329,7 @@ export function sheetCSV(plan,options){
   const back=options.paired&&k%2===1
   const [left,top]=slotOrigin(plan,j)
   const xy=back?[left+plan.backShiftX,top+plan.backShiftY]:[left,top]
-  lines.push([k+1,(options.book||options.paired)?1+Math.floor(k/2):k+1,(options.book||options.paired)&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?pages[index].source+1:'Blank',(placedAngle(plan,pages[index])+(back&&plan.duplexShort?180:0))%360,...[...xy,w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect',((plan.gapY??gap)/pt).toFixed(3)].join(','))
+  lines.push([k+1,(options.book||options.paired)?1+Math.floor(k/2):k+1,(options.book||options.paired)&&k%2?'Back':'Front',groups[k]||'',row+1,col+1,pages[index]?pages[index].source+1:'Blank',(placedAngle(plan,pages[index])+(back?plan.backTurn:0))%360,...[...xy,w,h].map(v=>(v/pt).toFixed(3)),passes,options.W,options.H,options.grip||0,options.bar?'Yes':'No',options.bleed,(gap/pt).toFixed(3),options.marks?'Yes':'No',plan.good,plan.waste,plan.shape||'rect',((plan.gapY??gap)/pt).toFixed(3)].join(','))
  }))
  return lines.join('\r\n')
 }
@@ -325,7 +376,7 @@ function controlStrip(W,H){
  }
  return content+'Q\n'
 }
-export function sheets(src,opt,plan,baked=false){
+export function sheets(src,opt,plan,baked=false,selected=null){
  const out=new M.PDFDocument(),map=out.newGraftMap()
  try{
  if(!baked)src.bake(true,true)
@@ -338,7 +389,7 @@ export function sheets(src,opt,plan,baked=false){
  const icc=out.addStream(opt.profile.bytes,{N:4,Alternate:'DeviceCMYK'})
  out.getTrailer().get('Root').put('OutputIntents',[{Type:'OutputIntent',S:'GTS_PDFX',OutputConditionIdentifier:out.newString('Custom'),Info:out.newString(opt.profile.name),DestOutputProfile:icc}])
  }else if(!intents.isNull())out.getTrailer().get('Root').put('OutputIntents',map.graftObject(intents))
- for(let outputIndex=0;outputIndex<sides.length;outputIndex++){
+ for(const outputIndex of selected??sides.keys()){
  const side=sides[outputIndex],sideIdx=outputIndex+(plan.previewStart||0)
  const isBack=(book||opt.paired||!opt.mode)&&sideIdx%2===1
  const shiftX=isBack?(plan.backShiftX||0):0
@@ -361,7 +412,7 @@ export function sheets(src,opt,plan,baked=false){
  if(!pages[i])return
  const {matrix,outer}=pages[i]
  const [a,b,c,e,tx,ty]=matrix
- const rot=(placedAngle(plan,pages[i])+(opt.paired&&isBack&&plan.duplexShort?180:0))%360,sideways=rot%180===90
+ const rot=(placedAngle(plan,pages[i])+(opt.paired&&isBack?plan.backTurn:0))%360,sideways=rot%180===90
  let m=rot===90?[b,-a,e,-c,ty,pages[i].w-tx]:rot===180?[-a,-b,-c,-e,pages[i].w-tx,pages[i].h-ty]:rot===270?[-b,a,-e,c,pages[i].h-ty,tx]:matrix.slice()
  if(plan.shape){
   const pw=sideways?pages[i].h:pages[i].w,ph=sideways?pages[i].w:pages[i].h

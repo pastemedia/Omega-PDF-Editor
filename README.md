@@ -4,6 +4,8 @@ Omega Press PDF is a free, offline PDF editor for Windows x64. Open PDFs and ima
 
 [Latest published Windows release](https://github.com/pastemedia/Omega-PDF-Editor/releases/latest) · [Releases and checksums](https://github.com/pastemedia/Omega-PDF-Editor/releases) · [User guide](README.txt)
 
+Version 3.22 supports paired duplex layouts for Combine, Repeat and Cut & Stack, separate front and back exports, sheet proofs and mixed quantities for same-size labels.
+
 ![Selecting pages in Omega Press PDF](docs/workspace.png)
 
 ## Features

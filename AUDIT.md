@@ -103,3 +103,8 @@ Regression checks exercise source movement on rotated pages and duplicate-line e
 3.19  File menu. Ctrl+O opens files, Ctrl+S or Ctrl+Shift+S saves as PDF, Ctrl+W closes the active document. Compress PDF creates image-only RGB pages and can increase file size. Optimize PDF keeps text and vectors and compares output size before saving. Keep original signed documents.
 3.20  File > Watermark opens a live preview in Edit. Select text or PNG/JPEG, drag to move, pull the corner to scale, and drag the round arrow to rotate. Width and position are relative to the page. Check clipping on mixed sizes. Choose opacity and optional all pages, then Apply watermark before Save As. Ctrl+Z undoes the application. The applied mark becomes page content. Printable ASCII uses Helvetica Bold. Other text uses an image of the locally rendered lettering. Original page content stays intact.
 3.21  Digital and offset stock comparison, duplex repeat and setup estimates. See release/duplex51.mjs and release/press51.py. Confirm press limits and proof physical alignment before production.
+
+### 3.22 imposition
+- release/production52.mjs covers paired layouts, mirrored slot swaps, output selection and mixed quantities.
+- release/production52.py exercises the browser preview and checks exported PDF page identities.
+- Validate feed direction, driver rotation and registration on the target press before production.

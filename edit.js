@@ -1010,7 +1010,7 @@ click('flat28',()=>exportProof(false,true))
 click('plates',()=>exportProof(true))
 click('cmykPDF',()=>exportProof(false))
 
-import {layout,sheets,sheetCSV,cutGuides,slotOrigin,labelLayout,hitTestSlot,swapSlots} from './impose.js'
+import {outputSides,partnerSlot,layout,sheets,sheetCSV,cutGuides,slotOrigin,labelLayout,hitTestSlot,swapSlots} from './impose.js'
 let sheetJob,sideIndex=0,pageAngles38={}
 const imposeFactors={in:25.4,cm:10,mm:1}
 const imposeFieldIds=['sw','sh','iw34','ih34','margin34','space34','gapY47','bleed34','cellW','cellH','mLeft','mRight','mTop','mBottom','cellPad','gapX','gapYGrid','inset','bleed','grip33','extra33','creep33','backShiftX','backShiftY']
@@ -1121,7 +1121,16 @@ click('runTicket51',()=>$('ticket36').click())
 function sheetPlan(){
  candidate51=null
  $('choices51').hidden=true
- $('pairRow51').hidden=$('layout').value!=='repeat'
+ const supportsPair=['repeat','grid','stack'].includes($('layout').value)
+ $('pairRow51').hidden=!supportsPair
+ const paired=supportsPair&&$('pair51').checked
+ $('pairSetup52').hidden=!paired
+ $('flip52').value=$('duplexFlip').value
+ $('duplexFlip').parentElement.hidden=paired
+ $('backupMethod').parentElement.hidden=paired
+ $('export52').hidden=!(paired||$('layout').value==='book')
+ if($('export52').hidden)$('export52').value='all'
+ $('pairInfo52').textContent='Select complete pairs in source order.'
 
  for(const option of $('preset34').options){
   if(!option.value)continue
@@ -1138,7 +1147,9 @@ function sheetPlan(){
  $('labels34').hidden=$('cut34').hidden=!digital
  for(const id of ['trim33','gap33','note33'])$(id).hidden=digital
  for(const id of ['marks','barInk33'])$(id).parentElement.hidden=digital
- $('copies33').parentElement.hidden=digital&&$('pack34').value==='full'
+ const quantities=digital&&$('pack34').value==='quantities'
+ $('quantRow52').hidden=!quantities
+ $('copies33').parentElement.hidden=digital&&($('pack34').value==='full'||quantities)
  $('count38').hidden=book||digital
  $('turnLabel33').hidden=book||digital
  $('grid33').hidden=$('extraLabel33').hidden=book||digital
@@ -1180,7 +1191,7 @@ function sheetPlan(){
   const opt=digital?{
    mode,unit:imposeUnit,W:dim('sw',1,5000),H:dim('sh',1,5000),itemW:dim('iw34',1,5000),itemH:dim('ih34',1,5000),shape:$('shape34').value,
    orientation:$('orient34').value,margin:dim('margin34',0,500),spacing:dim('space34',0,500),spacingY:$('gapY47').value===''?undefined:dim('gapY47',0,500),bleed:dim('bleed34',0,50),
-   dots:$('dots35').checked,fit:$('fit34').value,packing:$('pack34').value,quantity:$('pack34').value==='full'?1:number('copies33',1,200000),
+   dots:$('dots35').checked,fit:$('fit34').value,packing:$('pack34').value,quantity:quantities||$('pack34').value==='full'?1:number('copies33',1,200000),
    waste:number('waste33',0,100),trim:null,grip:0,marks:false
    }:{mode,unit:imposeUnit,book,auto,scaleToFit:$('scaleFit').checked,pageW:$('cellW').value===''?0:dim('cellW',0.01,5000),pageH:$('cellH').value===''?0:dim('cellH',0.01,5000),marginLeft:$('mLeft').value===''?null:dim('mLeft',0,1000),marginRight:$('mRight').value===''?null:dim('mRight',0,1000),marginTop:$('mTop').value===''?null:dim('mTop',0,1000),marginBottom:$('mBottom').value===''?null:dim('mBottom',0,1000),padding:dim('cellPad',0,500),gapX:$('gapX').value===''?null:dim('gapX',0,500),gapY:$('gapYGrid').value===''?null:dim('gapYGrid',0,500),binding:$('binding33').value,rtl:$('rtlBook').checked,creep:dim('creep33',0,100),creepMode:$('creepMode').value,collatingMarks:$('collatingMarks').checked,backupMethod:$('backupMethod').value,gridOrder:$('gridOrder').value,cutStackBatch:$('stackBatch').valueAsNumber||0,duplexFlip:$('duplexFlip').value,backShiftX:dim('backShiftX',-500,500),backShiftY:dim('backShiftY',-500,500),foldMarks:$('foldMarks').checked,slugLine:$('slugLine').checked,bar:$('barInk33').checked,rotation:+$('pageRot33').value,turn:(+$('pageRot33').value)%180===90,signature:+$('sig33').value,cols:book||auto?2:number('cols',1,12),rows:book||auto?1:number('rows',1,12),W:dim('sw',1,5000),H:dim('sh',1,5000),bleed:dim('bleed',0,50),trim:$('inset').value===''?null:dim('inset',0,1000),marks:$('marks').checked,grip:dim('grip33',0,500),extra:book?0:dim('extra33',0,500),copies:number('copies33',1,10000000),waste:number('waste33',0,100)}
   if(digital&&!Number.isInteger(opt.quantity))throw Error("Enter whole copies.")
@@ -1189,7 +1200,16 @@ function sheetPlan(){
   opt.ids=$('scope47').value==='range'?[...pageRange($('range36').value)]:$('scope47').value==='current'?[idx]:$('scope47').value==='selected'?sortedPages():order()
   if(hasRedactions(opt.ids))throw Error(redactionWarning)
   opt.pageAngles={...pageAngles38}
-  opt.paired=mode==='repeat'&&$('pair51').checked
+  if(quantities){
+   $('quantHint52').textContent='Pages '+opt.ids.slice(0,12).map(i=>i+1).join(', ')+(opt.ids.length>12?'…':'')+' · Use 0 to skip.'
+   opt.quantities=$('quant52').value.split(',').map(v=>/^\d+$/.test(v.trim())?Number(v):NaN)
+  }
+  opt.paired=paired
+  if(paired){
+   opt.pairOrder=$('pairOrder52').value
+   opt.backTurn=$('turn52').value==='auto'?undefined:Number($('turn52').value)
+   opt.backupMethod='sheetwise'
+  }
   if(digital&&$('press51').value==='offset'){
    opt.grip=dim('grip33',0,500);opt.bar=$('barInk33').checked
   }
@@ -1229,7 +1249,11 @@ function sheetPlan(){
  const press=$('press51').value
  $('pressHint51').textContent=press==='custom'?'':press==='offset'?'Bottom gripper '+fromMm(read36('grip33'))+' '+imposeUnit+($('barInk33').checked?' · 9 mm control strip':'')+' · Verify press limits.':'Digital stock · Check printer margins.'
  $('estimate51').textContent=sheetJob?run51(sheetJob.opt,sheetJob.plan).notes.join('\n'):'Check the layout first.'
- if(sheetJob?.opt.paired)$('guide33').textContent='Consecutive pages are fronts and backs. Duplex print one proof and check registration before the full run.'
+ if(sheetJob?.opt.paired){
+  const p=sheetJob.plan
+  $('pairInfo52').textContent=p.items+' pairs · '+(p.mirrorRows?'Rows':'Columns')+' reversed on backs · '+p.backTurn+'° back rotation. Proof before printing.'
+  $('guide33').textContent='Print duplex at actual size. Swap items moves matching fronts and backs together.'
+ }
 
  const n=+$('cols').value*+$('rows').value
  $('up38').value=auto?'auto':[...$('up38').options].some(x=>x.value===String(n))?String(n):'custom'
@@ -1339,6 +1363,7 @@ function openSheet47(){
  arrangementDirty47=false;$('resetOrder47').hidden=true
  $('arrange47').setAttribute('aria-pressed',String(arrangeMode47))
  $('arrange47').classList.toggle('chosen',arrangeMode47)
+ $('export52').value='all'
  $('scope47').value=selected44.size>1?'selected':'all'
  $('scope47').options[2].textContent='Selected ('+selected44.size+')'
  $('scope47').options[1].textContent='Current page ('+(idx+1)+')'
@@ -1379,7 +1404,7 @@ function showSide(index,delay=0){
  $('count33').textContent='of '+sides.length
  const real=side.filter(i=>plan.pages[i]).length
  const face=opt.paired?'Sheet '+(1+Math.floor(sideIndex/2))+(sideIndex%2?' · Back':' · Front'):opt.book?'Signature '+groups[sideIndex]+' · Sheet '+(1+Math.floor(sideIndex/2))+' · '+(sideIndex%2?'Back':'Front'):'Side '+(sideIndex+1)
- $('caption33').textContent=($('sheet').classList.contains('easy37')?(opt.book||opt.paired?'Sheet '+(1+Math.floor(sideIndex/2))+(sideIndex%2?' · Back':' · Front'):'Side '+(sideIndex+1)):face)+' · '+real+' of '+plan.rows*plan.cols+' positions used'+(arrangementDirty47?' · Custom order':'')+($('guides47').checked?' · Pink trim'+(opt.bleed?', dashed blue bleed':'')+' · Preview only':'')
+ $('caption33').textContent=($('sheet').classList.contains('easy37')?(opt.book||opt.paired?'Sheet '+(1+Math.floor(sideIndex/2))+(sideIndex%2?' · Back':' · Front'):'Side '+(sideIndex+1)):face)+' · '+real+' of '+plan.rows*plan.cols+' positions used'+(opt.paired&&($('ids47').checked||!artwork47)?' · Page / reverse':'')+(arrangementDirty47?' · Custom order':'')+($('guides47').checked?' · Pink trim'+(opt.bleed?', dashed blue bleed':'')+' · Preview only':'')
  const area=real*plan.w*plan.h*mm*mm*(plan.shape==='oval'?Math.PI/4:1)
  $('metrics47').textContent=fromMm(opt.W)+' × '+fromMm(opt.H)+' '+imposeUnit+'   ·   '+(area*100/(opt.W*opt.H)).toFixed(1)+'% finished area   ·   '+fromMm(plan.mx*mm)+' '+imposeUnit+' left   ·   '+fromMm(plan.my*mm)+' '+imposeUnit+' top'
  $('empty47').textContent='Preparing sheet…'
@@ -1458,7 +1483,8 @@ function drawSide47(job,side){
    outline(0);g.strokeStyle='#f91c87';g.stroke()
   }
   if(ids){
-   const label=page?String(page.source+1)+(page.offset?' ↻'+page.offset+'°':''):'–'
+   const mate=opt.paired&&plan.pages[plan.sides[sideIndex^1][partnerSlot(plan,j)]]
+   const label=page?String(page.source+1)+(mate?' / '+(mate.source+1):'')+(page.offset?' ↻'+page.offset+'°':''):'–'
    const fs=Math.min((artwork47?14:24)/scale,h*.45,w/(label.length+1))
    g.font='600 '+fs+'px Arial';g.textAlign='center';g.textBaseline='middle'
    if(artwork47){
@@ -1514,6 +1540,8 @@ click('digital34',()=>{
 })
 click('cut34',()=>sendFile(cutGuides(sheetJob.opt,sheetJob.plan),'-cut-guides.pdf'))
 $('config33').oninput=e=>{
+ if(e.target.id==='flip52')$('duplexFlip').value=e.target.value
+ if(['layout','pair51','pairOrder52','scope47'].includes(e.target.id))$('export52').value='all'
  if(e.target.id==='press51'){press51(e.target.value);sheetPlan();return}
  if(e.target.id==='up38'){
   const value=e.target.value
@@ -1619,10 +1647,13 @@ click('makeSheet',()=>{
  if(!job)return
  const src=openBytes(snapshot())
  try{
- const bytes=sheets(src,job.opt,job.plan)
+ const selection=$('export52').hidden?'all':$('export52').value
+ const indices=outputSides(job.plan,selection,sideIndex)
+ const bytes=sheets(src,job.opt,job.plan,false,indices)
+ const suffix={all:'',proof:'-proof-sheet-'+(1+Math.floor(sideIndex/2)),front:'-fronts',back:'-backs',reverse:'-backs-reversed'}[selection]
  const a=document.createElement('a')
  a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}))
- a.download=filename.replace(/\.(pdf|jpe?g|png|tiff?|bmp|gif)$/i,'')+(job.opt.book?'-booklet':'-'+job.opt.mode)+'.pdf'
+ a.download=filename.replace(/\.(pdf|jpe?g|png|tiff?|bmp|gif)$/i,'')+(job.opt.book?'-booklet':'-'+job.opt.mode)+suffix+'.pdf'
  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  status('Export requested. Check the saved PDF.')
  }catch(e){$('plan').textContent=String(e)}finally{src.destroy()}
@@ -3667,8 +3698,9 @@ click('ticket36',()=>{
  for(const entry of p.pages.filter(x=>x.offset))lines.push('Page '+(entry.source+1)+' extra rotation '+entry.offset+' degrees clockwise')
  if(o.mode==='labels')lines.push('Shape '+o.shape+'   /   Artwork '+o.fit,
   o.dots?'Four 5 mm black registration dots':'No registration dots')
+ if(o.quantities)lines.push('Quantities: '+o.ids.map((id,i)=>('page '+(id+1)+' × '+o.quantities[i])).join(', '))
  if(o.mode!=='labels'||o.grip||o.bar)lines.push('Gripper '+size(o.grip),'Marks '+(o.marks?'on':'off')+'   /   CMYK strip '+(o.bar?'on':'off'))
- if(o.paired)lines.push('Duplex pairs · '+(p.duplexShort?'short':'long')+' edge · Back shift '+size(o.backShiftX)+', '+size(o.backShiftY))
+ if(o.paired)lines.push($('pairOrder52').selectedOptions[0].textContent,(p.mirrorRows?'Reverse rows':'Reverse columns')+' · Back rotation '+p.backTurn+'°','Duplex pairs · '+(p.duplexShort?'short':'long')+' edge · Back shift '+size(o.backShiftX)+', '+size(o.backShiftY))
  if(o.book)lines.push('Binding '+o.binding+'   /   Creep '+size(o.creep),'Flip '+o.duplexFlip+' edge   /   Back shift '+size(o.backShiftX)+', '+size(o.backShiftY))
  if(!$('check36').hidden)lines.push($('check36').textContent)
  lines.push('Print at actual size. Verify a proof before the full run.','','SIDE ORDER   /   Source pages')
@@ -3723,7 +3755,7 @@ function refreshEasy37(){
  const mode=$('layout').value
  for(const b of $('choices37').children)b.setAttribute('aria-pressed',String(b.dataset.mode===mode))
  $('copies33').parentElement.firstChild.textContent=mode==='labels'||mode==='repeat'?'Copies per design':'Sets to print'
- $('help37').textContent=mode==='repeat'&&$('pair51').checked?'Use pages 1 and 2 for the first front and back, then 3 and 4 for the next pair. Proof both sides before printing.':layouts37.find(x=>x[0]===mode)[2]
+ $('help37').textContent=!$('pairSetup52').hidden?'Page numbers show the visible page and its reverse. Use Current sheet to proof both sides.':layouts37.find(x=>x[0]===mode)[2]
  $('sw').parentElement.parentElement.classList.toggle('advanced37',!!$('stock33').value)
  $('iw34').parentElement.parentElement.classList.toggle('advanced37',!!$('preset34').value)
  $('shape34').parentElement.classList.toggle('advanced37',!!$('preset34').value)
@@ -3744,7 +3776,7 @@ function refreshEasy37(){
  if(o.book||o.paired)summary.push('Print both sides')
  if(o.mode==='repeat')summary.push((p.cols*p.rows*p.passes-o.copies)+' surplus per design')
  if(+$('makeReady51').value>0)summary.push(Math.ceil(+$('makeReady51').value)+' setup sheets included')
- if(o.mode==='labels')summary.push((p.good*p.cols*p.rows-p.blanks).toLocaleString()+' items')
+ if(o.mode==='labels')summary.push((p.good*p.cols*p.rows-p.blanks).toLocaleString()+' items'+(p.blanks?' · '+p.blanks+' unused positions':''))
  if(p.passes>1)summary.push('Print the PDF '+p.passes+' times')
  if(o.marks)summary.push('Cut marks on')
  if(arrangementDirty47)summary.push('Custom order')

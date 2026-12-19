@@ -954,3 +954,6 @@ body.empty header #fileBtn49{display:inline-flex!important}
 #config33 #estimate51{white-space:pre-line;line-height:1.5;font-variant-numeric:tabular-nums}
 #config33 #pairRow51{display:flex;align-items:center;gap:6px;margin:8px 0}
 #config33 #run51 summary{font-size:13px;font-weight:600;cursor:pointer}
+#pairSetup52{margin:5px 0 9px;padding:8px 10px;border-radius:10px;background:var(--hover)}
+#pairSetup52 small{display:block;line-height:1.45;color:var(--minor);margin-top:7px}
+#actions47 #export52{width:auto;max-width:185px;min-width:115px;font-size:12px}
