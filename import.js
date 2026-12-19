@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as M from './node_modules/mupdf/dist/mupdf.js'
 
-const types={jpg:'jpeg',jpeg:'jpeg',png:'png',gif:'gif',bmp:'bmp',tif:'tiff',tiff:'tiff'}
+const types={jpg:'jpeg',jpeg:'jpeg',jpe:'jpeg',jfif:'jpeg',png:'png',gif:'gif',bmp:'bmp',tif:'tiff',tiff:'tiff'}
 export function openInput(bytes,name){
  const ext=name.split('.').pop().toLowerCase()
  if(ext==='pdf')return M.Document.openDocument(bytes,'application/pdf')
@@ -33,4 +33,28 @@ export function openInput(bytes,name){
   writer.close()
   return M.Document.openDocument(buffer.asUint8Array().slice(),'application/pdf')
  }finally{writer?.destroy();buffer?.destroy();source.destroy()}
+}
+
+const BROWSER_IMAGE_EXTS={webp:'image/webp',avif:'image/avif',svg:'image/svg+xml',ico:'image/x-icon',cur:'image/x-icon'}
+export async function openInputAsync(bytes,name){
+ const ext=(name.split('.').pop()||'').toLowerCase()
+ if(!BROWSER_IMAGE_EXTS[ext])return openInput(bytes,name)
+ if(typeof Image==='undefined'||typeof document==='undefined')throw Error('Format .'+ext+' requires the desktop or browser renderer.')
+ const blob=new Blob([bytes],{type:BROWSER_IMAGE_EXTS[ext]})
+ const url=URL.createObjectURL(blob)
+ try{
+  const img=await new Promise((resolve,reject)=>{
+   const el=new Image()
+   el.onload=()=>resolve(el)
+   el.onerror=()=>reject(Error('Could not decode .'+ext+' image.'))
+   el.src=url
+  })
+  const w=img.naturalWidth||img.width||512,h=img.naturalHeight||img.height||512
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h
+  const ctx=cv.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h)
+  const pngBlob=await new Promise(resolve=>cv.toBlob(resolve,'image/png'))
+  if(!pngBlob)throw Error('PNG conversion failed for .'+ext)
+  const pngBytes=await pngBlob.arrayBuffer()
+  return openInput(pngBytes,name.replace(/\.[^.]+$/,'')+'.png')
+ }finally{URL.revokeObjectURL(url)}
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-const {app,BrowserWindow,protocol,dialog,session}=require('electron')
+const {app,BrowserWindow,protocol,dialog,session,shell}=require('electron')
 const path=require('node:path')
 const fs=require('node:fs/promises')
 protocol.registerSchemesAsPrivileged([{scheme:'omega',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}])
@@ -7,7 +7,7 @@ const pending=[]
 let win,ready=false,sending=false,awaitingOpen=false
 function enqueue(argv,cwd){
  for(const arg of argv){
-  if(typeof arg!=='string'||arg.startsWith('-')||!/\.(pdf|jpe?g|png|tiff?|bmp|gif)$/i.test(arg))continue
+  if(typeof arg!=='string'||arg.startsWith('-')||!/\.(pdf|jpe?g|jpe|jfif|png|tiff?|bmp|gif|webp|avif|svg|ico)$/i.test(arg))continue
   const file=path.resolve(cwd,arg)
   if(!file.startsWith('\\\\'))pending.push(file)
  }
@@ -109,6 +109,53 @@ ipcMain.handle('tiff-stream',async(event,op,data)=>{
   output=null
  }catch(e){await discard();throw e}
  finally{writing=false}
+})
+// Secure GitHub Releases update check (runs strictly in main process so renderer stays offline/sandboxed).
+const REPO_RELEASES='https://github.com/pastemedia/Omega-PDF-Editor/releases'
+function compareSemver(a,b){
+ const pa=String(a||'0').replace(/^v/i,'').split('.').map(n=>parseInt(n,10)||0)
+ const pb=String(b||'0').replace(/^v/i,'').split('.').map(n=>parseInt(n,10)||0)
+ for(let i=0;i<3;i++){
+  if((pa[i]||0)<(pb[i]||0))return -1
+  if((pa[i]||0)>(pb[i]||0))return 1
+ }
+ return 0
+}
+ipcMain.handle('app-info',event=>{
+ if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)throw Error('Invalid request.')
+ return {version:app.getVersion(),electron:process.versions.electron,node:process.versions.node,repo:'https://github.com/pastemedia/Omega-PDF-Editor',releases:REPO_RELEASES}
+})
+ipcMain.handle('check-update',async event=>{
+ if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)throw Error('Invalid request.')
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000)
+ try{
+  const res=await fetch('https://api.github.com/repos/pastemedia/Omega-PDF-Editor/releases/latest',{
+   headers:{Accept:'application/vnd.github+json','User-Agent':'OmegaPressPDF/'+app.getVersion()},
+   signal:ctrl.signal
+  })
+  if(!res.ok)throw Error('GitHub returned HTTP '+res.status)
+  const data=await res.json()
+  const latest=String(data.tag_name||'').replace(/^v/i,'')
+  const current=app.getVersion()
+  const exe=(data.assets||[]).find(a=>typeof a.name==='string'&&/\.exe$/i.test(a.name))
+  return {
+   current,latest,
+   hasUpdate:Boolean(latest&&compareSemver(current,latest)<0),
+   name:String(data.name||data.tag_name||''),
+   notes:String(data.body||'').slice(0,2500),
+   publishedAt:String(data.published_at||'').slice(0,10),
+   htmlUrl:typeof data.html_url==='string'&&data.html_url.startsWith(REPO_RELEASES)?data.html_url:REPO_RELEASES,
+   downloadUrl:exe&&typeof exe.browser_download_url==='string'&&exe.browser_download_url.startsWith(REPO_RELEASES)?exe.browser_download_url:null,
+   assetName:exe?String(exe.name):null,
+   assetSize:exe?Number(exe.size)||0:0
+  }
+ }finally{clearTimeout(timer)}
+})
+ipcMain.handle('open-release',async(event,url)=>{
+ if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)throw Error('Invalid request.')
+ const target=typeof url==='string'&&url.startsWith('https://github.com/pastemedia/Omega-PDF-Editor')?url:REPO_RELEASES
+ await shell.openExternal(target)
+ return true
 })
 app.on('web-contents-created',(_,wc)=>{
  wc.on('render-process-gone',()=>{

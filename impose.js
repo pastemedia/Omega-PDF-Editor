@@ -148,11 +148,14 @@ export function layout(src,opt){
  const rotInput=Number(opt.rotation)
  const baseRotation=book?0:([0,90,180,270].includes(rotInput)?rotInput:(opt.turn?90:0))
  const binding=opt.binding==='perfect'?'perfect':'saddle'
+ const rtl=Boolean(opt.rtl)
+ const creepMode=['inward','split','scale'].includes(opt.creepMode)?opt.creepMode:'inward'
+ const backupMethod=['sheetwise','work-turn','work-tumble'].includes(opt.backupMethod)?opt.backupMethod:'sheetwise'
  const gridOrder=['lr-tb','rl-tb','tb-lr'].includes(opt.gridOrder)?opt.gridOrder:'lr-tb'
  const creepPt=Math.max(0,(opt.creep||0)*pt)
  const backShiftX=(opt.backShiftX||0)*pt
  const backShiftY=(opt.backShiftY||0)*pt
- const duplexShort=opt.duplexFlip==='short'
+ const duplexShort=opt.duplexFlip==='short'||backupMethod==='work-tumble'
  function capacity(turn,rot=turn?90:0){
   const w=customBox?(turn?customH:customW):(turn?pages[0].h:pages[0].w)
   const h=customBox?(turn?customW:customH):(turn?pages[0].w:pages[0].h)
@@ -180,8 +183,8 @@ export function layout(src,opt){
   throw Error('Sheet too small at 100%. Enable "Auto resize pages to fit rows × columns" or check gripper, bleed and marks.'+suggestion)
  }
  if(2*pad>=Math.min(w,h))throw Error('Inner padding is larger than the placed page size.')
- const mx=mL+(availW-cols*w-(cols-1)*gap)/2
- const my=bar+mT+(availH-rows*h-(rows-1)*gapY)/2
+ const mx=backupMethod==='work-turn'?(W*pt-cols*w-(cols-1)*gap)/2:mL+(availW-cols*w-(cols-1)*gap)/2
+ const my=backupMethod==='work-tumble'?(H*pt-rows*h-(rows-1)*gapY)/2:bar+mT+(availH-rows*h-(rows-1)*gapY)/2
  const slots=cols*rows,groups=[],depths=[]
  if(book){
   const signature=opt.signature||Math.ceil(n/4)*4
@@ -198,7 +201,9 @@ export function layout(src,opt){
     }
    }else{
     for(let i=0;i<total/2;i+=2){
-     sides.push([start+total-1-i,start+i],[start+1+i,start+total-2-i])
+     const fL=rtl?start+i:start+total-1-i,fR=rtl?start+total-1-i:start+i
+     const bL=rtl?start+total-2-i:start+1+i,bR=rtl?start+1+i:start+total-2-i
+     sides.push([fL,fR],[bL,bR])
      groups.push(1+start/signature,1+start/signature)
      const dNorm=sheetCount>1?(i/2)/(sheetCount-1):0
      depths.push(dNorm,dNorm)
@@ -208,15 +213,20 @@ export function layout(src,opt){
  }else if(opt.mode==='repeat'){
   for(let i=0;i<n;i++)sides.push(Array(slots).fill(i))
  }else{
-  const depth=Math.ceil(n/slots)
-  for(let i=0;i<depth;i++){
-   const arr=Array(slots)
-   for(let j=0;j<slots;j++){
-    const col=j%cols,row=Math.floor(j/cols)
-    const seq=gridOrder==='rl-tb'?row*cols+(cols-1-col):gridOrder==='tb-lr'?col*rows+row:j
-    arr[j]=opt.mode==='stack'?seq*depth+i:i*slots+seq
+  const batchSize=opt.mode==='stack'&&opt.cutStackBatch>0?Math.max(slots,Math.ceil(opt.cutStackBatch/slots)*slots):n
+  for(let start=0;start<n;start+=batchSize){
+   const chunk=Math.min(batchSize,n-start)
+   const depth=Math.ceil(chunk/slots)
+   for(let i=0;i<depth;i++){
+    const arr=Array(slots)
+    for(let j=0;j<slots;j++){
+     const col=j%cols,row=Math.floor(j/cols)
+     const seq=gridOrder==='rl-tb'?row*cols+(cols-1-col):gridOrder==='tb-lr'?col*rows+row:j
+     const local=opt.mode==='stack'?seq*depth+i:i*slots+seq
+     arr[j]=opt.cutStackBatch>0?(local<chunk?start+local:-1):start+local
+    }
+    sides.push(arr)
    }
-   sides.push(arr)
   }
  }
  const copies=opt.copies||1,passes=opt.mode==='repeat'?Math.ceil(copies/slots):copies
@@ -228,8 +238,10 @@ export function layout(src,opt){
  const uFmt=v=>(v*uFactor).toFixed(unit==='in'?3:2)
  const rotLabel=rotation===0?'Upright':rotation+'° clockwise'
  const extras=[]
+ if(book&&rtl)extras.push('RTL')
  if(book&&binding==='perfect')extras.push('Perfect-bound')
- if(book&&creepPt>0)extras.push('creep '+uFmt(creepPt)+' '+unit)
+ if(book&&creepPt>0)extras.push('creep '+uFmt(creepPt)+' '+unit+(creepMode!=='inward'?' ('+creepMode+')':''))
+ if(backupMethod!=='sheetwise')extras.push(backupMethod)
  if(backShiftX||backShiftY)extras.push('duplex '+uFmt(backShiftX)+'/'+uFmt(backShiftY)+' '+unit)
  if(duplexShort)extras.push('short-edge')
  const summary=cols+' × '+rows+' · '+rotLabel+' · '+(scale*100).toFixed(scale===1?0:1)+'% scale · '+sides.length+' sides'+(extras.length?' · '+extras.join(' · '):'')+'\n'+
@@ -237,7 +249,7 @@ export function layout(src,opt){
  good.toLocaleString()+' net sheets + '+waste.toLocaleString()+' extra = '+(good+waste).toLocaleString()+' sheets'+
  (opt.mode==='repeat'?' · '+(passes*slots-copies)+' surplus per design':'')+'\n'+
  missing+' pages without TrimBox · '+(opt.profile?'Assigning '+opt.profile.name:src.getTrailer().get('Root','OutputIntents').length?'Source output intent retained':'No output intent')
- return {pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,rotation,scale,groups,depths,binding,creepPt,backShiftX,backShiftY,duplexShort,gridOrder,good,waste,passes,blanks}
+ return {pages,sides,w,h,mx,my,gap,gapY,pad,customBox,summary,cols,rows,turn,rotation,scale,groups,depths,binding,rtl,creepPt,creepMode,backupMethod,backShiftX,backShiftY,duplexShort,gridOrder,good,waste,passes,blanks}
 }
 export function sheetCSV(plan,options){
  const {sides,cols,groups,pages,w,h,mx,my,gap,turn,passes}=plan
@@ -319,8 +331,9 @@ export function sheets(src,opt,plan,baked=false){
  side.forEach((i,j)=>{
  let [x,y]=placement(plan,j,H)
  x+=shiftX;y-=shiftY
- if(book&&creepShift){
-  x+=j===0?creepShift:-creepShift
+ const creepDelta=book&&plan.creepPt?(plan.creepMode==='split'?(creepDepth-0.5)*plan.creepPt:creepShift):0
+ if(book&&creepDelta&&plan.creepMode!=='scale'){
+  x+=j===0?creepDelta:-creepDelta
  }
  if(marks)cuts+=marksFor(x,y,w,h,dPlaced,book,j)
  if(!pages[i])return
@@ -341,13 +354,29 @@ export function sheets(src,opt,plan,baked=false){
   m=m.map(v=>v*s)
   m[4]+=(w-pw*s)/2;m[5]+=(h-ph*s)/2
  }
+ if(book&&creepDelta>0&&plan.creepMode==='scale'){
+  const sx=Math.max(0.5,(w-creepDelta)/w)
+  m[0]*=sx;m[2]*=sx
+  if(j===0)m[4]+=w*(1-sx)
+ }
  m[4]+=x;m[5]+=y
  if(!cache.has(i))cache.set(i,form(out,map,src.findPage(pages[i].source),outer))
  res.XObject['P'+j]=cache.get(i)
- const clip=plan.shape?outline(x-d,y-d,w+2*d,h+2*d,plan.shape==='oval')+'W n ':book?nums([j===0?0:W/2,0,W/2,H])+' re W n ':''
+ // §8 & §9.2 Asymmetric bleed clipping: 0 bleed at spine butt-join, full bleed on outer edges
+ const clip=plan.shape
+  ?outline(x-d,y-d,w+2*d,h+2*d,plan.shape==='oval')+'W n '
+  :book
+   ?nums(j===0?[x-dPlaced,y-dPlaced,w+dPlaced,h+2*dPlaced]:[x,y-dPlaced,w+dPlaced,h+2*dPlaced])+' re W n '
+   :''
  content+='q '+clip+nums(m)+' cm /P'+j+' Do Q\n'
  })
  if(isBack&&plan.duplexShort)content+='Q\n'
+ if(book&&opt.collatingMarks&&isBack){
+  const sigIdx=Math.max(0,(plan.groups?.[sideIdx]||1)-1)
+  const ch=8*pt,cw=2*pt
+  const cy=Math.max(20,H*0.72-sigIdx*ch)
+  content+=`q 0 0 0 1 k ${(W/2-cw/2).toFixed(2)} ${cy.toFixed(2)} ${cw.toFixed(2)} ${ch.toFixed(2)} re f Q\n`
+ }
  if(opt.foldMarks){
   if(!res.ColorSpace)res.ColorSpace={}
   if(!res.ColorSpace.Register)res.ColorSpace.Register=['Separation','All','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[1,1,1,1],N:1}]

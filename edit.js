@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {polish,icon,pageBrowser,fileCards} from './workspace.js'
+import {polish,icon,pageBrowser,fileCards,clearPreviewCache,renderRecentCards,renderPresetGallery} from './workspace.js'
 import {cropToSelection} from './crop.js'
-import {openInput} from './import.js'
+import {openInputAsync} from './import.js'
 import {inspect,preview} from './inspect.js'
 import * as M from './node_modules/mupdf/dist/mupdf.js'
 const $=id=>document.getElementById(id), c=$('page'), v=$('view')
@@ -200,7 +200,7 @@ async function loadFile(f){
  if(!f)return
  let d
  try{
- d=openInput(await f.arrayBuffer(),f.name)
+ d=await openInputAsync(await f.arrayBuffer(),f.name)
  if(d.needsPassword()){const locked=d;d=null;d=await unlock(locked)}
  if(d.needsPassword()||!d.countPages())throw Error('Open an unlocked PDF with at least one page.')
  const first=d.loadPage(0)
@@ -652,7 +652,7 @@ async function insertFiles(items){
   for(const item of items){
    $('notice').textContent='Inserting '+(item.filename||item.name)
    let src
-   src=item.doc?copyTab(item):openInput(await item.arrayBuffer(),item.name)
+   src=item.doc?copyTab(item):await openInputAsync(await item.arrayBuffer(),item.name)
    try{
     if(!panel.open||owner!==doc||idx!==position)throw Error('Page changed. No files inserted.')
     if(src.needsPassword()||!src.countPages())throw Error('Open and unlock the file in a tab first.')
@@ -892,8 +892,9 @@ function sheetPlan(){
  $('turnLabel33').hidden=digital
  $('scaleFitLabel').hidden=digital
  $('customBoxPanel').hidden=digital
- $('sigLabel33').hidden=$('bookOptPanel').hidden=!book
+ $('sigLabel33').hidden=$('bookOptPanel').hidden=$('bookProPanel').hidden=!book
  $('gridOrderLabel').hidden=book||digital||mode==='repeat'
+ $('stackBatchLabel').hidden=mode!=='stack'
  $('prepressPanel').hidden=digital
  $('cols').disabled=$('rows').disabled=auto||book
  $('pageRot33').disabled=$('turn33').disabled=auto
@@ -918,7 +919,7 @@ function sheetPlan(){
    orientation:$('orient34').value,margin:dim('margin34',0,500),spacing:dim('space34',0,500),spacingY:$('gapY47').value===''?undefined:dim('gapY47',0,500),bleed:dim('bleed34',0,50),
    dots:$('dots35').checked,fit:$('fit34').value,packing:$('pack34').value,quantity:$('pack34').value==='full'?1:number('copies33',1,200000),
    waste:number('waste33',0,100),trim:null,grip:0,marks:false
-   }:{mode,unit:imposeUnit,book,auto,scaleToFit:$('scaleFit').checked,pageW:$('cellW').value===''?0:dim('cellW',0.01,5000),pageH:$('cellH').value===''?0:dim('cellH',0.01,5000),marginLeft:$('mLeft').value===''?null:dim('mLeft',0,1000),marginRight:$('mRight').value===''?null:dim('mRight',0,1000),marginTop:$('mTop').value===''?null:dim('mTop',0,1000),marginBottom:$('mBottom').value===''?null:dim('mBottom',0,1000),padding:dim('cellPad',0,500),gapX:$('gapX').value===''?null:dim('gapX',0,500),gapY:$('gapYGrid').value===''?null:dim('gapYGrid',0,500),binding:$('binding33').value,creep:dim('creep33',0,100),gridOrder:$('gridOrder').value,duplexFlip:$('duplexFlip').value,backShiftX:dim('backShiftX',-500,500),backShiftY:dim('backShiftY',-500,500),foldMarks:$('foldMarks').checked,slugLine:$('slugLine').checked,bar:$('barInk33').checked,rotation:+$('pageRot33').value,turn:(+$('pageRot33').value)%180===90,signature:+$('sig33').value,cols:book||auto?2:number('cols',1,12),rows:book||auto?1:number('rows',1,12),W:dim('sw',1,5000),H:dim('sh',1,5000),bleed:dim('bleed',0,50),trim:$('inset').value===''?null:dim('inset',0,1000),marks:$('marks').checked,grip:dim('grip33',0,500),extra:book?0:dim('extra33',0,500),copies:number('copies33',1,10000000),waste:number('waste33',0,100)}
+   }:{mode,unit:imposeUnit,book,auto,scaleToFit:$('scaleFit').checked,pageW:$('cellW').value===''?0:dim('cellW',0.01,5000),pageH:$('cellH').value===''?0:dim('cellH',0.01,5000),marginLeft:$('mLeft').value===''?null:dim('mLeft',0,1000),marginRight:$('mRight').value===''?null:dim('mRight',0,1000),marginTop:$('mTop').value===''?null:dim('mTop',0,1000),marginBottom:$('mBottom').value===''?null:dim('mBottom',0,1000),padding:dim('cellPad',0,500),gapX:$('gapX').value===''?null:dim('gapX',0,500),gapY:$('gapYGrid').value===''?null:dim('gapYGrid',0,500),binding:$('binding33').value,rtl:$('rtlBook').checked,creep:dim('creep33',0,100),creepMode:$('creepMode').value,collatingMarks:$('collatingMarks').checked,backupMethod:$('backupMethod').value,gridOrder:$('gridOrder').value,cutStackBatch:$('stackBatch').valueAsNumber||0,duplexFlip:$('duplexFlip').value,backShiftX:dim('backShiftX',-500,500),backShiftY:dim('backShiftY',-500,500),foldMarks:$('foldMarks').checked,slugLine:$('slugLine').checked,bar:$('barInk33').checked,rotation:+$('pageRot33').value,turn:(+$('pageRot33').value)%180===90,signature:+$('sig33').value,cols:book||auto?2:number('cols',1,12),rows:book||auto?1:number('rows',1,12),W:dim('sw',1,5000),H:dim('sh',1,5000),bleed:dim('bleed',0,50),trim:$('inset').value===''?null:dim('inset',0,1000),marks:$('marks').checked,grip:dim('grip33',0,500),extra:book?0:dim('extra33',0,500),copies:number('copies33',1,10000000),waste:number('waste33',0,100)}
   if(digital&&!Number.isInteger(opt.quantity))throw Error("Enter whole copies.")
   if(!digital&&![opt.cols,opt.rows,opt.copies].every(Number.isInteger))throw Error('Use whole rows, columns and copies.')
   if($('useIntent').checked){if(!outputProfile)throw Error('Load a CMYK profile in Print production first.');opt.profile=outputProfile}
@@ -1022,6 +1023,8 @@ function release47(){
  source47?.destroy();source47=null;proof47?.destroy();proof47=null;renderKey47=null
  canvas47.width=canvas47.height=1
 }
+let imposeOpen47=false
+function isSheetOpen47(){return imposeOpen47}
 function openSheet47(){
  release47();sideIndex=0;artwork47=true
  $('zoom47').value='1'
@@ -1031,7 +1034,18 @@ function openSheet47(){
  $('scope47').value=selected44.size>1?'selected':'all'
  $('scope47').options[2].textContent='Selected thumbnails ('+selected44.size+')'
  $('scope47').options[1].textContent='Current page ('+(idx+1)+')'
- $('sheet').showModal();$('config33').scrollTop=0;sheetPlan()
+ imposeOpen47=true
+ document.body.classList.add('imposeView')
+ drawTabs()
+ $('config33').scrollTop=0
+ sheetPlan()
+}
+function closeSheet47(){
+ if(!imposeOpen47)return
+ imposeOpen47=false
+ document.body.classList.remove('imposeView')
+ sheetJob=null;release47()
+ drawTabs()
 }
 function showSide(index,delay=0){
  clearTimeout(timer47)
@@ -1059,7 +1073,7 @@ function showSide(index,delay=0){
  $('metrics47').textContent=fromMm(opt.W)+' × '+fromMm(opt.H)+' '+imposeUnit+'   ·   '+(area*100/(opt.W*opt.H)).toFixed(1)+'% finished area   ·   '+fromMm(plan.mx*mm)+' '+imposeUnit+' left   ·   '+fromMm(plan.my*mm)+' '+imposeUnit+' top'
  $('empty47').textContent='Preparing sheet…'
  timer47=setTimeout(()=>{
-  if(job!==sheetJob||!$('sheet').open)return
+  if(job!==sheetJob||!isSheetOpen47())return
   try{
    drawSide47(job,side)
    canvas47.hidden=false;$('empty47').hidden=true
@@ -1172,7 +1186,7 @@ function stockChoices47(){
 }
 click('best47',stockChoices47)
 for(const id of ['zoom47','guides47','ids47'])$(id).onchange=()=>showSide(sideIndex)
-new ResizeObserver(()=>{if(sheetJob&&$('sheet').open)showSide(sideIndex,80)}).observe(stage47)
+new ResizeObserver(()=>{if(sheetJob&&isSheetOpen47())showSide(sideIndex,80)}).observe(stage47)
 click('impose',()=>{if(!doc)return status('Open a PDF or image first.');openSheet47()})
 function digitalStock(){
  if($('stock33').value==='450,320'||(!$('stock33').value&&Math.abs(toMm($('sw').valueAsNumber)-450)<1&&Math.abs(toMm($('sh').valueAsNumber)-320)<1)){
@@ -1229,8 +1243,7 @@ click('resetOrder47',()=>{
  sheetPlan()
 })
 click('csv33',()=>sendFile(sheetCSV(sheetJob.plan,sheetJob.opt),'-layout.csv'))
-$('sheet').onclose=()=>{sheetJob=null;release47()}
-click('closeSheet',()=>$('sheet').close())
+click('closeSheet',closeSheet47)
 click('makeSheet',()=>{
  const job=sheetJob
  if(!job)return
@@ -1362,6 +1375,7 @@ function stash(){
  doc=null
 }
 function activate(t){
+ if(imposeOpen47)closeSheet47()
  if(active===t)return
  stash();active=t
  ;({doc,idx,z,filename,dirty,history,redoStack}=t)
@@ -1369,10 +1383,11 @@ function activate(t){
 }
 function closeTab(t){
  if((t===active?dirty:t.dirty)&&!confirm('Close '+t.filename+' and discard unsaved changes?'))return
+ if(t===active&&imposeOpen47)closeSheet47()
  const index=tabs.indexOf(t)
  tabs.splice(index,1)
- if(active!==t){t.doc.destroy();drawTabs();return}
- clearTimeout(inkTimer);stash();active=null;page?.destroy();pix?.destroy();page=pix=null;t.doc.destroy()
+ if(active!==t){clearPreviewCache(t.doc);t.doc.destroy();drawTabs();return}
+ clearTimeout(inkTimer);stash();active=null;page?.destroy();pix?.destroy();page=pix=null;clearPreviewCache(t.doc);t.doc.destroy()
  if(tabs.length)return activate(tabs[Math.min(index,tabs.length-1)])
  history=[];redoStack=[];dirty=false;idx=0;last={};c.width=c.height=0
  $('peak').textContent=$('inks').textContent=$('sizes').textContent=''
@@ -1388,20 +1403,33 @@ function drawTabs(){
  $('tabs').replaceChildren()
  for(const t of tabs){
  const item=document.createElement('div')
- item.className='tab'+(t===active?' current':'')
+ item.className='tab'+(!imposeOpen47&&t===active?' current':'')
  const close=button('×',()=>closeTab(t));close.title='Close '+t.filename
  const tab=button((t.dirty?'•  ':'')+t.filename,()=>activate(t))
  tab.title=t.filename;tab.prepend(icon(/\.pdf$/i.test(t.filename)?'file':'photo'))
- tab.setAttribute('aria-pressed',String(t===active))
+ tab.setAttribute('aria-pressed',String(!imposeOpen47&&t===active))
  close.setAttribute('aria-label',close.title);close.replaceChildren(icon('close'))
  item.append(tab,close)
  $('tabs').append(item)
  }
+ if(doc){
+  const imp=document.createElement('div')
+  imp.className='tab'+(imposeOpen47?' current':'')
+  const ib=button('Imposition',()=>openSheet47())
+  ib.title='Imposition & marks workspace';ib.prepend(icon('layout'))
+  ib.setAttribute('aria-pressed',String(imposeOpen47))
+  imp.append(ib)
+  if(imposeOpen47){
+   const ic=button('×',closeSheet47);ic.title='Close Imposition tab'
+   ic.setAttribute('aria-label',ic.title);ic.replaceChildren(icon('close'))
+   imp.append(ic)
+  }
+  $('tabs').append(imp)
+ }
  $('tabs').querySelector('.current')?.scrollIntoView({inline:'nearest',block:'nearest'})
 }
 function recentButtons(parent,n){
- parent.replaceChildren()
- for(const f of recentFiles.slice(0,n))parent.append(button(f.name,()=>{$('recents').close();loadFile(f)}))
+ renderRecentCards(parent,recentFiles,n,f=>{if($('recents').open)$('recents').close();loadFile(f)})
 }
 click('recent',()=>{
  recentButtons($('recentList'),8)
@@ -1441,7 +1469,8 @@ function drawRulers(){
  cv.style.left=vertical?'-21px':'0';cv.style.top=vertical?'0':'-21px'
  const g=cv.getContext('2d')
  if(vertical){g.translate(20,0);g.rotate(Math.PI/2)}
- g.fillStyle='#edf0f6';g.fillRect(0,0,len,20);g.fillStyle='#485164';g.font='10px Arial'
+ const isDark=document.documentElement.classList.contains('dark')
+ g.fillStyle=isDark?'#25272d':'#f4f5f8';g.fillRect(0,0,len,20);g.fillStyle=isDark?'#aeb6c4':'#525c6e';g.font='10px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif'
  const unit=z*factors45[unit45],interval=[.1,.2,.5,1,2,5,10,20,50,100,200,500,1000,2000,5000,10000].find(n=>unit*n>=35)||Math.ceil(35/unit)
  for(let i=0;i*unit*interval/10<len;i++){
  const x=Math.round(i*unit*interval/10)
@@ -1455,6 +1484,7 @@ click('rulers',()=>{$('rulers').classList.toggle('chosen');drawRulers();status('
 click('sidebar',()=>{document.body.classList.toggle('compact');render(true)})
 window.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]'))return
+ if(e.key==='Escape'&&imposeOpen47){e.preventDefault();closeSheet47();return}
  const key=e.key.toLowerCase()
  if((e.ctrlKey||e.metaKey)&&!e.altKey){
  if(e.target.matches('input,textarea')&&['z','y'].includes(key))return
@@ -2510,7 +2540,7 @@ click('create42',async()=>{
    note.textContent=(k+1)+' / '+queue42.length+' · '+current
    await new Promise(resolve=>setTimeout(resolve,0))
    if(stop42)throw Error('Cancelled.')
-   const src=item.tab?copyTab(item.tab):openInput(await item.file.arrayBuffer(),item.name)
+   const src=item.tab?copyTab(item.tab):await openInputAsync(await item.file.arrayBuffer(),item.name)
    try{
     if(src.needsPassword()||!src.countPages())throw Error('Open and unlock the PDF in a tab first.')
     if(hasRedactions(null,src))throw Error(redactionWarning)
@@ -2573,15 +2603,22 @@ click('fullscreenBtn',()=>{
  if(document.fullscreenElement)document.exitFullscreen?.()
  else document.documentElement.requestFullscreen?.()
 })
+let wheelZoomJob=0,pendingZoomFactor=1,wheelAnchor={x:0,y:0}
 v.addEventListener('wheel',e=>{
  if(!doc||(!e.ctrlKey&&!e.metaKey))return
  e.preventDefault()
- const factor=e.deltaY<0?1.15:1/1.15
- const ratioX=(v.scrollLeft+e.offsetX)/(c.width||1)
- const ratioY=(v.scrollTop+e.offsetY)/(c.height||1)
- z*=factor;render()
- v.scrollLeft=Math.max(0,ratioX*c.width-e.offsetX)
- v.scrollTop=Math.max(0,ratioY*c.height-e.offsetY)
+ pendingZoomFactor*=e.deltaY<0?1.12:1/1.12
+ wheelAnchor={x:e.offsetX,y:e.offsetY}
+ if(wheelZoomJob)return
+ wheelZoomJob=requestAnimationFrame(()=>{
+  wheelZoomJob=0
+  const factor=pendingZoomFactor;pendingZoomFactor=1
+  const ratioX=(v.scrollLeft+wheelAnchor.x)/(c.width||1)
+  const ratioY=(v.scrollTop+wheelAnchor.y)/(c.height||1)
+  z*=factor;render()
+  v.scrollLeft=Math.max(0,ratioX*c.width-wheelAnchor.x)
+  v.scrollTop=Math.max(0,ratioY*c.height-wheelAnchor.y)
+ })
 },{passive:false})
 
 // Search all pages drawer
@@ -2724,13 +2761,348 @@ click('enhancePage',async()=>{
 })
 click('shortcutsBtn',()=>$('shortcutsDlg').showModal())
 click('shortcutsClose',()=>$('shortcutsDlg').close())
+let spaceHeld=false
 window.addEventListener('keydown',e=>{
  if(document.querySelector('dialog[open]'))return
  if(e.target.matches('input,textarea,select'))return
+ if(e.code==='Space'&&doc&&!spaceHeld&&!handMode){
+  e.preventDefault();spaceHeld=true;document.body.classList.add('handMode');handMode=true;return
+ }
  const key=e.key.toLowerCase()
  if((e.ctrlKey||e.metaKey)&&e.shiftKey&&key==='f'){e.preventDefault();$('searchAllBtn').click()}
  else if((e.ctrlKey||e.metaKey)&&!e.altKey&&key==='2'){e.preventDefault();$('fitWidth').click()}
- else if(key==='h'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&doc){e.preventDefault();setHandMode(!handMode)}
+ else if(key==='h'&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&doc){e.preventDefault();spaceHeld=false;setHandMode(!handMode)}
  else if(e.key==='?'||e.key==='F1'){e.preventDefault();$('shortcutsDlg').showModal()}
  else if(e.key==='F11'){e.preventDefault();$('fullscreenBtn').click()}
+})
+window.addEventListener('keyup',e=>{
+ if(e.code==='Space'&&spaceHeld){
+  spaceHeld=false;handMode=false;document.body.classList.remove('handMode')
+ }
+})
+
+// v3.5 Full Prepress & Imposition Toolbox + Job Presets
+import {
+ JOB_PRESETS,suggestBestSheet,suggestLayout,tilePoster,calendarSheets,dutchCutSheets,
+ addCutContour,addMirrorBleed,transformPageContent,mirrorPages,splitSpreads,
+ overlayPDF,applyVDP,insertBlanksEveryN,interleavePDFs,inspectPageBoxes,compressPDF
+} from './prepress.js'
+
+function syncPresetThumb(id){
+ $('presetGallery')?.querySelectorAll('.presetThumbBtn').forEach(b=>b.classList.toggle('chosen',b.dataset.preset===id))
+}
+function applyJobPreset(id){
+ syncPresetThumb(id)
+ const p=JOB_PRESETS.find(x=>x.id===id)
+ if(!p)return
+ $('layout').value=p.layout==='poster'?'grid':p.layout
+ $('cols').value=p.cols;$('rows').value=p.rows
+ $('sw').value=fromMm(p.wIn*25.4);$('sh').value=fromMm(p.hIn*25.4)
+ $('stock33').value=''
+ $('cellW').value=p.pageWIn?fromMm(p.pageWIn*25.4):''
+ $('cellH').value=p.pageHIn?fromMm(p.pageHIn*25.4):''
+ $('mLeft').value=$('mRight').value=$('mTop').value=$('mBottom').value=fromMm(p.marginIn*25.4)
+ $('gapX').value=$('gapYGrid').value=fromMm(p.gapIn*25.4)
+ $('marks').checked=p.marks
+ $('scaleFit').checked=p.scaleToFit
+ $('binding33').value=p.binding
+ $('creep33').value=fromMm(p.creepIn*25.4)
+ $('duplexFlip').value=p.duplexFlip
+ $('auto33').checked=false
+ sideIndex=0;sheetPlan()
+}
+renderPresetGallery($('presetGallery'),id=>{$('jobPreset').value=id;applyJobPreset(id)})
+$('jobPreset').onchange=e=>applyJobPreset(e.target.value)
+click('autoSuggestBtn',()=>{
+ if(!doc)return
+ const s=suggestLayout(doc)
+ $('jobPreset').value=s.preset
+ applyJobPreset(s.preset)
+ if(s.bestSheet){
+  $('sw').value=fromMm(s.bestSheet.W);$('sh').value=fromMm(s.bestSheet.H)
+  sheetPlan()
+ }
+ status(`Smart suggest: ${s.preset} · best sheet ${s.bestSheet?.name||'custom'} (${s.bestSheet?.wastePct??0}% waste)`)
+})
+click('leastWasteBtn',()=>{
+ if(!doc)return
+ const p=doc.loadPage(0)
+ let wMm,hMm
+ try{const [x0,y0,x1,y1]=p.getBounds();wMm=(x1-x0)/mm;hMm=(y1-y0)/mm}finally{p.destroy()}
+ const best=suggestBestSheet(wMm,hMm)
+ if(!best)return status('No standard press sheet fits this page size.')
+ $('sw').value=fromMm(best.W);$('sh').value=fromMm(best.H)
+ $('cols').value=best.cols;$('rows').value=best.rows
+ $('pageRot33').value=best.rotated?'90':'0';$('turn33').checked=best.rotated
+ $('stock33').value='';sheetPlan()
+ status(`Least waste: ${best.name} · ${best.cols}×${best.rows} (${best.yieldPct}% yield, ${best.wastePct}% waste)`)
+})
+
+const baseName=()=>filename.replace(/\.(pdf|jpe?g|jpe|jfif|png|tiff?|bmp|gif|webp|avif|svg|ico|cur)$/i,'')
+const tbStatus=s=>$('tbStatus').textContent=s
+const openNew=(bytes,suffix)=>{
+ generatedTab(openBytes(bytes),baseName()+suffix)
+ $('toolboxDlg').close()
+}
+click('toolboxOpen',()=>{if(!doc)return status('Open a PDF first.');tbStatus('');$('tbBoxesOut').textContent='';$('toolboxDlg').showModal()})
+click('toolboxClose',()=>$('toolboxDlg').close())
+click('tbRunPoster',()=>{
+ const cols=+$('tbTileCols').value||2,rows=+$('tbTileRows').value||2,overlapMm=+$('tbTileOv').value||10
+ openNew(tilePoster(doc,{cols,rows,overlapMm,ids:[idx]}),`-poster-${cols}x${rows}.pdf`)
+})
+click('tbRunCal',()=>{
+ const wMm=(+$('tbCalW').value||12)*25.4,hMm=(+$('tbCalH').value||18)*25.4
+ openNew(calendarSheets(doc,{wMm,hMm}),'-calendar.pdf')
+})
+import {
+ listLayers,setLayerVisible,comparePDFs,diffHighlightPDF,xlsxToCSV,
+ cropToBox,splitByBookmarks,splitByFileSize,rotateFiltered,triFoldMarksPDF,dutchCutMultiPDF
+} from './prepress_extra.js'
+import {zipSync} from './archive/browser.js'
+
+click('tbRunDutch',async()=>{
+ const sheetWMm=(+$('tbDutchW').value||12)*25.4,sheetHMm=(+$('tbDutchH').value||18)*25.4
+ const qty=Math.max(1,Math.floor(+$('tbDutchQty').value||6))
+ const files=[...($('tbDutchFiles').files||[])]
+ if(files.length){
+  const entries=[]
+  try{
+   for(const f of files)entries.push({doc:await openInputAsync(await f.arrayBuffer(),f.name),qty,lock:false})
+   openNew(dutchCutMultiPDF(entries,{sheetWMm,sheetHMm}),'-dutch-multi.pdf')
+  }finally{entries.forEach(e=>e.doc?.destroy())}
+ }else{
+  openNew(dutchCutSheets(doc,{sheetWMm,sheetHMm,qtyPerPage:qty}),'-dutch-gang.pdf')
+ }
+})
+click('tbRunBleed',()=>{
+ const bleedMm=(+$('tbBleedIn').value||0.125)*25.4,dpi=+$('tbBleedDpi').value||150
+ openNew(addMirrorBleed(doc,bleedMm,dpi),'-bleed.pdf')
+})
+click('tbRunCut',()=>{
+ const borderMm=(+$('tbCutIn').value||0.08)*25.4,shape=$('tbCutShape').value
+ openNew(addCutContour(doc,{borderMm,shape}),'-cutcontour.pdf')
+})
+click('tbRunNudge',()=>{
+ const dxMm=(+$('tbNudgeX').value||0)*25.4,dyMm=(+$('tbNudgeY').value||0)*25.4
+ const angleDeg=+$('tbNudgeRot').value||0,scale=(+$('tbNudgeScale').value||100)/100
+ openNew(transformPageContent(doc,[idx],{dxMm,dyMm,angleDeg,scale}),'-nudged.pdf')
+})
+click('tbMirrorH',()=>openNew(mirrorPages(doc,true),'-mirror-h.pdf'))
+click('tbMirrorV',()=>openNew(mirrorPages(doc,false),'-mirror-v.pdf'))
+click('tbSplitSpreads',()=>openNew(splitSpreads(doc),'-single-pages.pdf'))
+click('tbRunBlanks',()=>openNew(insertBlanksEveryN(doc,+$('tbBlankN').value||1),'-with-blanks.pdf'))
+click('tbRunOverlay',async()=>{
+ const f=$('tbOverlayFile').files[0]
+ if(!f)return tbStatus('Select an overlay PDF file first.')
+ const ov=openBytes(await f.arrayBuffer())
+ try{openNew(overlayPDF(doc,ov,{above:$('tbOverlayPos').value==='above'}),'-overlay.pdf')}finally{ov.destroy()}
+})
+click('tbRunCompress',()=>{
+ const [dpi,q]=$('tbCompressPreset').value.split(',').map(Number)
+ openNew(compressPDF(doc,dpi,q),'-compressed.pdf')
+})
+click('tbRunVdp',async()=>{
+ const f=$('tbCsvFile').files[0]
+ if(!f)return tbStatus('Select a CSV or Excel (.xlsx) file first.')
+ const csv=/\.xlsx$/i.test(f.name)?xlsxToCSV(new Uint8Array(await f.arrayBuffer())):await f.text()
+ openNew(applyVDP(doc,csv,{template:$('tbVdpTpl').value,xMm:(+$('tbVdpX').value||0.5)*25.4,yMm:(+$('tbVdpY').value||0.5)*25.4,fontSize:+$('tbVdpPt').value||14}),'-vdp.pdf')
+})
+click('tbLoadLayers',()=>{
+ const layers=listLayers(doc)
+ const list=$('tbLayersList')
+ if(!layers.length){list.textContent='No optional content layers (OCG) found in this PDF.';return}
+ list.replaceChildren(...layers.map(l=>{
+  const lbl=document.createElement('label');lbl.className='inlineCheck'
+  const cb=document.createElement('input');cb.type='checkbox';cb.checked=l.visible
+  cb.onchange=()=>{
+   change(d=>setLayerVisible(d,l.index,cb.checked))
+   tbStatus(`Layer "${l.name}" set to ${cb.checked?'visible':'hidden'}.`)
+  }
+  lbl.append(cb,document.createTextNode(' '+l.name))
+  return lbl
+ }))
+})
+click('tbRunDiff',async()=>{
+ const f=$('tbDiffFile').files[0]
+ if(!f)return tbStatus('Choose a second PDF to compare.')
+ const b=await openInputAsync(await f.arrayBuffer(),f.name)
+ try{
+  const rep=comparePDFs(doc,b,72)
+  $('tbDiffOut').textContent=[
+   `Pages: ${rep.pageCountA} vs ${rep.pageCountB} · Changed: ${rep.changedPages}`,
+   ...rep.pages.map(p=>`P${p.page}: ${p.status} (${p.diffPct}% px${p.sizeChanged?', size':''}${p.textChanged?', text':''})`)
+  ].join('\n')
+ }finally{b.destroy()}
+})
+click('tbDiffHighlight',async()=>{
+ const f=$('tbDiffFile').files[0]
+ if(!f)return tbStatus('Choose a second PDF to compare.')
+ const b=await openInputAsync(await f.arrayBuffer(),f.name)
+ try{openNew(diffHighlightPDF(doc,b,72),'-diff.pdf')}finally{b.destroy()}
+})
+click('tbRunCropBox',()=>{
+ const box=$('tbCropBoxSelect').value
+ let n=0
+ change(d=>{n=cropToBox(d,box)})
+ tbStatus(`Cropped ${n} page(s) to ${box} · Ctrl+Z to undo.`)
+})
+click('tbRunTriFold',()=>openNew(triFoldMarksPDF(doc,{tuckMm:+$('tbTriTuck').value||2}),'-trifold.pdf'))
+function downloadZipParts(parts,zipName){
+ const obj={}
+ for(const p of parts)obj[p.name]=p.bytes
+ const zipped=zipSync(obj,{level:1})
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([zipped],{type:'application/zip'}))
+ a.download=zipName;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
+click('tbSplitBm',()=>{
+ const parts=splitByBookmarks(doc,baseName())
+ downloadZipParts(parts,baseName()+'-bookmarks.zip')
+ tbStatus(`Exported ${parts.length} bookmarked PDF(s) as ZIP.`)
+})
+click('tbSplitSize',()=>{
+ const maxBytes=Math.max(1024,(+$('tbSplitMb').value||2)*1024*1024)
+ const parts=splitByFileSize(doc,maxBytes,baseName())
+ downloadZipParts(parts,baseName()+'-split.zip')
+ tbStatus(`Exported ${parts.length} chunk(s) as ZIP.`)
+})
+click('tbRunInterleave',async()=>{
+ const f=$('tbInterFile').files[0]
+ if(!f)return tbStatus('Select a second PDF to interleave.')
+ const b=await openInputAsync(await f.arrayBuffer(),f.name)
+ try{openNew(interleavePDFs(doc,b),'-interleaved.pdf')}finally{b.destroy()}
+})
+click('tbRunRotFilter',()=>{
+ const flt=$('tbRotFilter').value,deg=+$('tbRotDeg').value||90
+ let n=0
+ change(d=>{n=rotateFiltered(d,flt,deg)})
+ tbStatus(`Rotated ${n} (${flt}) page(s) by ${deg}° · Ctrl+Z to undo.`)
+})
+click('tbInspectBoxes',()=>{
+ const r=inspectPageBoxes(doc,idx,unit45)
+ $('tbBoxesOut').textContent=[
+  `Page ${r.page} (${r.unit}, rotate ${r.rotation}°)`,
+  `MediaBox : ${r.MediaBox?`${r.MediaBox.w} × ${r.MediaBox.h}`:'none'}`,
+  `CropBox  : ${r.CropBox?`${r.CropBox.w} × ${r.CropBox.h}`:'none'}`,
+  `TrimBox  : ${r.TrimBox?`${r.TrimBox.w} × ${r.TrimBox.h}`:'implicit'}`,
+  `BleedBox : ${r.BleedBox?`${r.BleedBox.w} × ${r.BleedBox.h}`:'none'}`,
+  `ArtBox   : ${r.ArtBox?`${r.ArtBox.w} × ${r.ArtBox.h}`:'none'}`,
+  `Has bleed: ${r.hasBleed?'Yes':'No'}`
+ ].join('\n')
+})
+
+// Unified toolbox quick links (zero duplicate dialogs)
+click('tbJumpImpose',()=>{$('toolboxDlg').close();$('impose').click()})
+click('tbJumpPreflight',()=>{$('toolboxDlg').close();$('labOpen').click()})
+click('tbJumpHF',()=>{$('toolboxDlg').close();$('hfOpen').click()})
+click('tbJumpPages',()=>{$('toolboxDlg').close();$('pages').click()})
+
+// About & GitHub Updates
+let latestReleaseInfo=null
+const REPO_RELEASES_URL='https://github.com/pastemedia/Omega-PDF-Editor/releases'
+async function refreshAboutRuntime(){
+ if(!window.desktopPDF?.appInfo){
+  $('aboutRuntime').textContent='Running in browser mode (desktop updater available in Windows .exe build).'
+  return
+ }
+ try{
+  const info=await window.desktopPDF.appInfo()
+  $('aboutVersion').textContent=`Version ${info.version} · Offline Desktop Edition`
+  $('aboutRuntime').textContent=`Electron ${info.electron} · Node ${info.node} · MuPDF 1.28.6 · DocEnhanceNet (RTX 3060 GPU-trained)`
+ }catch{}
+}
+async function runUpdateCheck(silent=false){
+ const st=$('updateStatus'),notes=$('updateNotes'),dl=$('downloadUpdateBtn')
+ if(!window.desktopPDF?.checkUpdate){
+  if(!silent)st.textContent='Update check runs inside the desktop app. Click "Open Releases page" to check GitHub.'
+  return
+ }
+ if(!silent){st.textContent='Checking GitHub Releases…';notes.hidden=true;dl.hidden=true}
+ $('checkUpdateBtn').disabled=true
+ try{
+  const r=await window.desktopPDF.checkUpdate()
+  latestReleaseInfo=r
+  if(r.hasUpdate){
+   const mb=r.assetSize?` (${(r.assetSize/1048576).toFixed(1)} MB)`:''
+   st.textContent=`Update available: v${r.latest} (current v${r.current})${r.publishedAt?' · '+r.publishedAt:''}`
+   dl.hidden=false
+   const dlLabel=r.assetName?`Download ${r.assetName}${mb}`:'Open latest release'
+   dl.replaceChildren(icon('save'),document.createTextNode(dlLabel))
+   if(r.notes){notes.textContent=r.notes;notes.hidden=false}
+   if(silent)status(`Update available: Omega Press PDF v${r.latest} — open About to download`)
+  }else{
+   if(!silent)st.textContent=`You are up to date (v${r.current}).`
+   dl.hidden=true;notes.hidden=true
+  }
+ }catch(e){
+  if(!silent)st.textContent='Could not reach GitHub: '+(e.message||'offline')
+ }finally{$('checkUpdateBtn').disabled=false}
+}
+click('aboutBtn',()=>{refreshAboutRuntime();$('aboutDlg').showModal()})
+click('aboutClose',()=>$('aboutDlg').close())
+click('checkUpdateBtn',()=>runUpdateCheck(false))
+click('downloadUpdateBtn',()=>{
+ const url=latestReleaseInfo?.downloadUrl||latestReleaseInfo?.htmlUrl||REPO_RELEASES_URL
+ if(window.desktopPDF?.openRelease)window.desktopPDF.openRelease(url)
+ else window.open(url,'_blank','noopener,noreferrer')
+})
+click('openReleasesBtn',()=>{
+ if(window.desktopPDF?.openRelease)window.desktopPDF.openRelease(REPO_RELEASES_URL)
+ else window.open(REPO_RELEASES_URL,'_blank','noopener,noreferrer')
+})
+$('autoUpdateCheck').checked=localStorage.autoCheckUpdates==='1'
+$('autoUpdateCheck').onchange=()=>{localStorage.autoCheckUpdates=$('autoUpdateCheck').checked?'1':'0'}
+if(localStorage.autoCheckUpdates==='1')setTimeout(()=>runUpdateCheck(true),3000)
+
+// Commercial offset formulas & calculators (impose_pro.js)
+import {
+ paperCaliperMm,computeTotalCreepMm,dutchCutOptimal,balanceGangRun,
+ paperbackCoverGeometry,hardcoverCaseGeometry,signatureImposePDF
+} from './impose_pro.js'
+
+click('calcCreepBtn',()=>{
+ if(!doc)return
+ const gsm=+$('gsm33').value||80,beta=+$('bulk33').value||1.25
+ const t=paperCaliperMm(gsm,beta)
+ const sig=+$('sig33').value||Math.ceil(doc.countPages()/4)*4
+ const sheetCount=Math.max(1,Math.ceil(sig/4))
+ const kappa=beta>=1.5?0.50:beta<=0.95?0.70:0.65
+ const creepMm=computeTotalCreepMm(sheetCount,t,kappa)
+ $('creep33').value=fromMm(creepMm)
+ sheetPlan()
+ status(`Auto creep: ${fromMm(creepMm)} ${imposeUnit} (${sheetCount} sheets, t=${t.toFixed(3)} mm, κ=${kappa})`)
+})
+click('tbRunSig',()=>{
+ const sigSize=+$('tbSigSize').value||16
+ openNew(signatureImposePDF(doc,{sigSize}),`-sig-${sigSize}pp.pdf`)
+})
+click('tbCalcCover',()=>{
+ const pages=+$('tbCovPages').value||120,textGsm=+$('tbCovGsm').value||80,glueMm=+$('tbCovGlue').value||0.5
+ const p=doc.loadPage(0)
+ let trimWMm=148,trimHMm=210
+ try{const [x0,y0,x1,y1]=p.getBounds();trimWMm=(x1-x0)/mm;trimHMm=(y1-y0)/mm}finally{p.destroy()}
+ const pb=paperbackCoverGeometry({pages,textGsm,glueMm,trimWMm,trimHMm})
+ const hc=hardcoverCaseGeometry({spineMm:pb.spineMm,trimWMm,trimHMm})
+ $('tbCoverOut').textContent=[
+  `Paperback: Spine ${pb.spineMm} mm (${(pb.spineMm/25.4).toFixed(3)} in)`,
+  `  Full wrap: ${pb.wrapWMm} × ${pb.wrapHMm} mm`,
+  `  Scores: ${pb.scoresMm.backHinge} / ${pb.scoresMm.spineLeft} / ${pb.scoresMm.spineRight} / ${pb.scoresMm.frontHinge} mm`,
+  `Hardcover: Board ${hc.boardWMm} × ${hc.boardHMm} mm · Spine ${hc.caseSpineMm} mm`,
+  `  Cloth wrap: ${hc.caseWMm} × ${hc.caseHMm} mm`
+ ].join('\n')
+})
+click('tbCalcGang',()=>{
+ const q=$('tbGangQty').value.split(',').map(s=>Number(s.trim())).filter(n=>n>0)
+ if(!q.length)return tbStatus('Enter positive comma-separated quantities (e.g. 500,300,150,50).')
+ const slots=Math.max(q.length,+$('tbGangSlots').value||8)
+ const r=balanceGangRun(q,slots)
+ const p=doc.loadPage(0)
+ let wt=88.9,ht=50.8
+ try{const [x0,y0,x1,y1]=p.getBounds();wt=(x1-x0)/mm;ht=(y1-y0)/mm}finally{p.destroy()}
+ const dc=dutchCutOptimal(304.8,457.2,wt,ht,2)
+ $('tbGangOut').textContent=[
+  `Slots [${r.slots.join(', ')}] → ${r.netSheets} net (${r.grossSheets} gross w/ 3% + 50 MR)`,
+  `Slack: [${r.slack.join(', ')}]`,
+  `12×18 optimal: ${dc.best.method} → ${dc.best.yield} up (${dc.efficiencyPct}% yield)`
+ ].join('\n')
 })
