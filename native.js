@@ -84,6 +84,11 @@ export function rewrite(d,index,model,item,params){
  const page=d.findPage(index)
  let content=s.slice(start,end)
  if(params.remove)content=''
+ else if(params.canvasMatrix){
+ const m=params.canvasMatrix
+ if(m.length!==6||!m.every(Number.isFinite))throw Error('Invalid canvas transform.')
+ content='q '+m.map(v=>v.toFixed(8)).join(' ')+' cm '+content+' Q'
+ }
  else if(type==='Text'&&params.measured){
  const fitted=fitRun(page,model,item,params)
  content=fitted.content

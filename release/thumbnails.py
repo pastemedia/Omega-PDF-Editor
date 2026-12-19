@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Serve the app locally on port 8240. Requires Playwright Chromium and PyMuPDF.
+# Serve the app locally on port 8245. Requires Playwright Chromium and PyMuPDF.
 from playwright.sync_api import sync_playwright,expect
 import pymupdf as m
 import os
@@ -17,7 +17,7 @@ with sync_playwright() as w:
  b=w.chromium.launch(executable_path=os.getenv('CHROMIUM'))
  t=b.new_page(viewport={'width':1380,'height':900});t.set_default_timeout(5000)
  t.on('pageerror',lambda e:print('ERR',e));t.on('dialog',lambda d:d.accept())
- t.goto('http://127.0.0.1:8240');t.locator('#status',has_text='Ready').wait_for(state='attached')
+ t.goto('http://127.0.0.1:8245');t.locator('#status',has_text='Ready').wait_for(state='attached')
  def load(f):
   t.set_input_files('#file',root.name+'/'+f+'.pdf');t.locator('#name',has_text=f).wait_for(state='attached')
  def card(i,root='previews'):return t.locator(f'#{root} button[data-i="{i-1}"]')
@@ -34,9 +34,12 @@ with sync_playwright() as w:
  t.click('#delete44');assert nums()==[2,4,5,6,7,8]
  for _ in range(3):t.click('#undo')
  assert nums()==list(range(1,9))
- t.click('#pages');card(2,'strip').click();card(4,'strip').click(modifiers=['Shift'])
+ t.click('#pages');card(2).click();card(4).click(modifiers=['Shift'])
+ t.select_option('#organize select.groupPicker','organizeGroup2')
  print('range',t.input_value('#range'));assert nums('#extract')==[2,3,4]
- card(2,'strip').drag_to(card(1,'strip'),target_position={'x':12,'y':72})
+ t.select_option('#organize select.groupPicker','organizeGroup0')
+ t.locator('#previews').evaluate('e=>e.scrollTop=0');t.wait_for_timeout(200)
+ card(2).drag_to(card(1),target_position={'x':42,'y':35})
  print('range moved',t.input_value('#range'))
  t.click('#turn');t.click('#done');print(output());assert output()[:3]==[(2,90),(3,90),(4,90)]
  t.click('#pages');t.click('#all44');assert t.is_disabled('#remove')

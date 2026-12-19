@@ -115,7 +115,7 @@ export function polish(){
  }
  for(const [id,hint] of Object.entries({
   open:'Open files · Ctrl+O',
-  save:'Save a copy · Ctrl+S',
+  save:'Save As · Ctrl+Shift+S',
   exportMenu:'Export or print · Ctrl+P',
   pages:'Organize, extract and combine pages',
   query:'Find text · Ctrl+F',
@@ -235,7 +235,7 @@ export function pageBrowser(root,horizontal,actions){
     if(!data)data=pixels(d,i,240,288)
     cache.delete(i);cache.set(i,data)
     if(cache.size>48)cache.delete(cache.keys().next().value)
-    paint(b.firstChild,data,horizontal?106:Math.min(114,root.clientWidth-30),step<140?74:118)
+    paint(b.firstChild,data,horizontal?74:Math.min(114,root.clientWidth-30),horizontal?56:step<140?74:118)
     const rot=((d.findPage?.(i)?.getInheritable('Rotate')?.asNumber()||0)%360+360)%360
     if(rot)b.dataset.rot=rot+'°'
     else delete b.dataset.rot
@@ -288,7 +288,7 @@ export function pageBrowser(root,horizontal,actions){
   buttons.clear();track.replaceChildren();d=null
  }
  function update(source,i){
-  const spacing=horizontal?164:root.classList.contains('dense')?112:160
+  const spacing=horizontal?98:root.classList.contains('dense')?112:160
   if(source!==d||step!==spacing){
    reset();d=source;step=spacing;count=d.countPages()
    if(!track.isConnected)root.replaceChildren(track)

@@ -86,3 +86,18 @@ Reference download requires an explicit click. ECI archive and ICC SHA-256 value
 PSO Coated v3 and PSO Uncoated v3 (FOGRA52) are supplied directly by ECI, not distributed in this package.
 Machine categories and suggested media do not establish compatibility. Confirm stock support, measurement
 condition, calibration and proof acceptance for each device. Press limits are preflight thresholds only.
+
+## 3.12
+On-page editing uses decoded PDF content operators and structured text. Hit boxes are
+approximate for curves, clipping and overlapping artwork. Page-filling backgrounds are excluded.
+The inline text field is an editing aid. The actual font and kerning appear after applying.
+New text uses a fixed-width Helvetica annotation. Review long lines and non-Latin glyphs.
+Regression checks exercise source movement on rotated pages and duplicate-line exclusion.
+
+3.13  PDF tools and Pages expand below the header. Choose a group to see its commands. Click the active menu again or press Escape to collapse it. File pickers and detailed settings still use dialogs.
+3.14  Use the selector at the start of the single command row to change groups. Page navigation and thumbnail selection are in the left sidebar.
+3.15  Use the arrow beside Review to fold the right sidebar. Click any mode icon to expand it. The app remembers the sidebar state. Click section headings in Inspect and Review to fold individual groups.
+3.16  Fold the left sidebar using the arrow beside Pages or the header sidebar button. Page navigation stays available. Each sidebar remembers its own state.
+3.17  Detached CMS test using OpenSSL and pdfsig, modified file rejection, PFX signing and file validation. Windows certificate provider and online chain checks pending native testing.
+3.18  Ctrl+F opens live Find. Aa matches case. Enter or F3 moves forward and Shift reverses direction. Escape clears the search. Ctrl+Shift+F shows up to 200 result snippets. MuPDF returns up to 500 highlight rectangles per page. A plus sign flags potentially incomplete counts. Run OCR first on image-only PDFs.
+3.19  File menu. Ctrl+O opens files, Ctrl+S or Ctrl+Shift+S saves as PDF, Ctrl+W closes the active document. Compress PDF creates image-only RGB pages and can increase file size. Optimize PDF keeps text and vectors and compares output size before saving. Keep original signed documents.

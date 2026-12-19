@@ -207,8 +207,21 @@ export function sign(d,bytes,pw,f){
  if(!cert)throw Error('Matching certificate missing.')
  const now=new Date()
  if(now<cert.validity.notBefore||now>cert.validity.notAfter)throw Error('Certificate outside its validity period.')
+ const {pdf,pos,end,size}=reserveSignature(d,now)
+ const cms=f.pkcs7.createSignedData()
+ cms.content=f.util.createBuffer(binary(pdf.subarray(0,pos))+binary(pdf.subarray(end)))
+ for(const c of certs)cms.addCertificate(c)
+ cms.addSigner({key,certificate:cert,digestAlgorithm:ids.sha256,authenticatedAttributes:[{type:ids.contentType,value:ids.data},{type:ids.messageDigest},{type:ids.signingTime,value:now}]})
+ cms.sign({detached:true})
+ const hex=f.asn1.toDer(cms.toAsn1()).toHex()
+ if(hex.length>size*2)throw Error('Certificate chain exceeds reserved space.')
+ pdf.set(new TextEncoder().encode(hex),pos+1)
+ return pdf
+}
+
+function reserveSignature(d,now){
  const form=d.getTrailer().get('Root','AcroForm')
- if(form.get('SigFlags').asNumber()&1)throw Error('Use an unsigned original.')
+ if(!form.isNull()&&form.get('SigFlags').asNumber()&1)throw Error('Use an unsigned original.')
  const size=24576
  const sig=d.addObject({Type:'Sig',Filter:'Adobe.PPKLite',SubFilter:'adbe.pkcs7.detached',ByteRange:[0,1111111111,1222222222,1333333333],Contents:d.newByteString(new Uint8Array(size)),M:d.newString('D:'+now.toISOString().slice(0,19).replace(/[-T:]/g,'')+'Z')})
  const p=d.loadPage(0);widget(d,p,[0,0,0,0],'OmegaSignature','Sig',sig);p.destroy()
@@ -220,13 +233,15 @@ export function sign(d,bytes,pw,f){
  const replacement='/ByteRange[0 '+pos+' '+end+' '+(pdf.length-end)+']'
  if(replacement.length>range[0].length)throw Error('Document too large to sign.')
  pdf.set(new TextEncoder().encode(replacement.padEnd(range[0].length)),range.index)
- const cms=f.pkcs7.createSignedData()
- cms.content=f.util.createBuffer(binary(pdf.subarray(0,pos))+binary(pdf.subarray(end)))
- for(const c of certs)cms.addCertificate(c)
- cms.addSigner({key,certificate:cert,digestAlgorithm:ids.sha256,authenticatedAttributes:[{type:ids.contentType,value:ids.data},{type:ids.messageDigest},{type:ids.signingTime,value:now}]})
- cms.sign({detached:true})
- const hex=f.asn1.toDer(cms.toAsn1()).toHex()
- if(hex.length>size*2)throw Error('Certificate chain exceeds reserved space.')
+ return {pdf,pos,end,size}
+}
+export async function signWindows(d,id,provider){
+ const {pdf,pos,end,size}=reserveSignature(d,new Date())
+ const content=new Uint8Array(pos+pdf.length-end)
+ content.set(pdf.subarray(0,pos));content.set(pdf.subarray(end),pos)
+ const cms=await provider('sign',id,content)
+ if(!cms?.length||cms.length>size)throw Error('Invalid signature size.')
+ const hex=Array.from(cms,b=>b.toString(16).padStart(2,'0')).join('')
  pdf.set(new TextEncoder().encode(hex),pos+1)
  return pdf
 }

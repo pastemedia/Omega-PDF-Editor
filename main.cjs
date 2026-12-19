@@ -54,9 +54,9 @@ else{
  win=new BrowserWindow({width:1400,height:900,minWidth:960,minHeight:640,autoHideMenuBar:true,backgroundColor:'#f6f7f9',icon:path.join(__dirname,'omega.ico'),webPreferences:{preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,spellcheck:false}})
  // A cancelled close must not destroy a running export.
  win.on('close',event=>{
-  if(output||writing){
+  if(output||writing||savingPDF){
    event.preventDefault()
-   dialog.showMessageBoxSync(win,{message:'Finish or cancel the TIFF export before closing.'})
+   dialog.showMessageBoxSync(win,{message:'Finish saving or exporting before closing.'})
   }
  })
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
@@ -171,4 +171,63 @@ app.on('web-contents-created',(_,wc)=>{
 ipcMain.handle('eci-reference',async(event,code)=>{
  if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)throw Error('Invalid request.')
  return require('./eci.cjs').reference(code,(url,opts)=>session.fromPartition('eci-reference').fetch(url,{...opts,credentials:'omit'}))
+})
+
+// Use the current user's certificate provider. Only public certs and CMS leave Windows.
+let dscBusy=false
+ipcMain.handle('windows-dsc',async(event,op,id,bytes,extra=[])=>{
+ if(process.platform!=='win32'||event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame||
+    event.senderFrame.url!=='omega://app/index.html'||dscBusy)throw Error('Windows DSC unavailable or busy.')
+ if(!['list','sign','trust'].includes(op))throw Error('Unknown certificate action.')
+ const cert=b=>b instanceof Uint8Array&&b.length>0&&b.length<=65536
+ if(op==='trust'&&(!cert(bytes)||!Array.isArray(extra)||extra.length>32||!extra.every(cert)))throw Error('Unsupported certificate set.')
+ if(op==='sign'&&(typeof id!=='string'||!/^[0-9A-F]{40}$/.test(id)||!(bytes instanceof Uint8Array)||bytes.length>128*1024*1024||Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-'))throw Error('Invalid DSC request or PDF exceeds 128 MB.')
+ dscBusy=true
+ try{
+  if(op==='sign'){
+   const reply=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Sign PDF'],defaultId:0,cancelId:0,message:'Use your Windows certificate to sign this PDF?',detail:'Certificate thumbprint: '+id+'\nOnly enter your PIN in the token provider window.'})
+   if(reply.response!==1)throw Error('Signing cancelled.')
+  }
+  const script=await fs.readFile(path.join(__dirname,'signing','windows.ps1'),'utf8')
+  const exe=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
+  const encode=b=>Buffer.from(b).toString('base64')
+  const request={op}
+  if(op!=='list')request.bytes=encode(bytes)
+  if(op==='sign')request.id=id
+  if(op==='trust')request.extra=extra.map(encode)
+  return await new Promise((resolve,reject)=>{
+   const child=require('node:child_process').execFile(exe,['-NoProfile','-NonInteractive','-EncodedCommand',encode(Buffer.from(script,'utf16le'))],{windowsHide:true,timeout:180000,maxBuffer:2097152},(error,out)=>{
+    if(error)return reject(Error('Windows certificate service failed or timed out. Check PowerShell and the token driver.'))
+    try{
+     const result=JSON.parse(out.trim())
+     if(result.error)return reject(Error(result.error))
+     resolve(op==='sign'?new Uint8Array(Buffer.from(result.cms,'base64')):result)
+    }catch{reject(Error('Unexpected certificate provider response.'))}
+   })
+   child.stdin.on('error',reject)
+   child.stdin.end(JSON.stringify(request)+'\n')
+  })
+ }finally{dscBusy=false}
+})
+
+let savingPDF=false
+ipcMain.handle('save-pdf-as',async(event,name,bytes)=>{
+ if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame||
+    event.senderFrame.url!=='omega://app/index.html'||typeof name!=='string'||
+    !(bytes instanceof Uint8Array)||Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-')throw Error('Invalid PDF save request.')
+ if(savingPDF)throw Error('A PDF is already being saved.')
+ savingPDF=true
+ try{
+  const base=path.parse(name).name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,160)||'Document'
+  const {canceled,filePath}=await dialog.showSaveDialog(win,{title:'Save PDF As',defaultPath:base+'.pdf',filters:[{name:'PDF document',extensions:['pdf']}]})
+  if(canceled||!filePath)return null
+  if(path.extname(filePath).toLowerCase()!=='.pdf')throw Error('Choose a PDF filename.')
+  const temp=path.join(path.dirname(filePath),'.omega-'+require('node:crypto').randomUUID()+'.tmp')
+  const handle=await fs.open(temp,'wx')
+  try{
+   try{await handle.writeFile(bytes);await handle.sync()}finally{await handle.close()}
+   await fs.rename(temp,filePath)
+  }catch(e){await fs.unlink(temp).catch(()=>{});throw e}
+  return path.basename(filePath)
+ }finally{savingPDF=false}
 })

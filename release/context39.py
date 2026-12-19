@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as w:
  with t.expect_file_chooser() as f:action('Insert files before')
  f.value.set_files(root/'Fruit34.pdf')
  t.wait_for_timeout(650);print(t.inner_text('#status'))
- t.click('#pages');menu(1,'#strip');action('Rotate right');menu(0,'#strip');action('Select all');menu(1,'#strip')
+ t.click('#pages');menu(1,'#previews');action('Rotate right');menu(0,'#previews');action('Select all');menu(1,'#previews')
  print(t.inner_text('#pageMenu39'));assert '12 pages' in t.inner_text('#pageMenu39')
  assert t.locator('#pageMenu39 .danger39').is_disabled()
  action('Extract to new tab')

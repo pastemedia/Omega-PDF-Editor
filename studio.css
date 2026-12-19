@@ -147,8 +147,6 @@ header #utilities,header #undo{margin-left:4px}
 
 /* Main 3-Pane Studio Grid */
 main{grid-template-columns:162px minmax(0,1fr) 282px}
-body.compact main{grid-template-columns:minmax(0,1fr) 282px}
-body.compact #rail{display:none}
 aside{
  padding:14px 15px;scrollbar-width:thin;
  border-left:1px solid var(--line);
@@ -797,3 +795,140 @@ body.handMode #view.panning,body.handMode #view.panning #paper canvas#page{curso
 #press #setup41{padding:12px;background:var(--bg);border-radius:12px;margin:0 0 14px}
 #guide41,#notice41{margin:0 0 6px}
 #notice41{color:var(--blue)}
+
+#surface42{position:absolute;inset:0;z-index:5;touch-action:none;user-select:none}
+#outline42{pointer-events:none;position:absolute;outline:1.5px solid #0879ed;background:#0879ed0c;box-sizing:border-box}
+#handle42{position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;background:#0879ed;border:2px solid white;box-shadow:0 1px 4px #0003;border-radius:4px;pointer-events:auto;cursor:nwse-resize}
+#paper #inline42{position:absolute;box-sizing:border-box;border:0;outline:2px solid #0879ed;border-radius:3px;background:white;color:#182437;font-family:Arial,sans-serif;padding:0 3px;margin:0;user-select:text}
+#editingPanel #canvasEdit42{width:100%;margin-bottom:9px;color:var(--blue)}
+#editingPanel #canvasEdit42[aria-pressed=true]{background:var(--blue);color:white}
+#editingPanel:has(#canvasEdit42[aria-pressed=true]) #directOpen~*{display:none!important}
+#canvasTools42{margin:0 0 12px;font-size:13px;line-height:1.5}
+#canvasTools42 button{margin:4px 4px 5px 0}
+#canvasTools42 label{display:block;margin:8px 0}
+#canvasTools42 #newSize42{width:70px}
+#selection42{padding:10px;background:var(--active);border-radius:9px;overflow-wrap:anywhere}
+#deleteObj42{color:#d53636}
+
+/* Header tool panels occupy their own row, outside the scrolling document. */
+body:not(.empty):has(#menus43:not([hidden])){grid-template-rows:54px auto 36px minmax(0,1fr) 28px}
+#menus43{background:var(--panel-solid);border-bottom:1px solid var(--line);min-width:0;max-height:39vh;overflow:auto;scrollbar-width:thin}
+#menus43 .ribbon43{padding:6px 16px 9px}
+header button[aria-expanded=true]{background:var(--active);color:var(--blue)}
+header button[aria-controls]::after{content:'';display:inline-block;width:5px;height:5px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 2px 0 5px;vertical-align:middle}
+header button[aria-expanded=true]::after{transform:rotate(225deg);margin-top:3px}
+#menus43 :is(.switch43,.commands43,.insert43,#rights){display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+#menus43 .switch43{gap:3px;border-bottom:1px solid var(--line);padding-bottom:5px;margin-bottom:7px}
+#menus43 :is(button,input,select){margin:0;padding:5px 9px;font-size:12px;min-height:28px}
+#menus43 .switch43 button{border:none;background:none;box-shadow:none;font-weight:600;color:var(--minor);padding:5px 12px}
+#menus43 .switch43 button:is(:hover,[aria-pressed=true]){color:var(--blue);background:var(--active)}
+#menus43 .switch43 button:last-child{margin-left:auto;font-size:18px;padding:0 10px}
+#menus43 #position{float:right;margin:10px 0 0}
+#menus43 #selection44{margin:6px 0;justify-content:flex-start}
+#menus43 #selection44 span{margin-left:8px}
+#menus43 #strip{height:98px;margin:4px 0 0;border-radius:10px}
+#menus43 #strip .thumbTrack{height:90px}
+#menus43 #strip .thumbTrack button{width:90px;height:84px;top:3px;margin:0 4px;gap:2px;padding:4px}
+#menus43 #strip canvas{max-height:56px;max-width:74px;object-fit:contain}
+#menus43 :is(p,small){font-size:12px;line-height:1.4;color:var(--minor);margin:0}
+#menus43 #message:not(:empty),#menus43 #notice:not(:empty){margin-top:6px;color:var(--blue)}
+#menus43 .commands43 label{display:inline-flex;align-items:center;gap:5px;font-size:12px}
+#menus43 input[type=checkbox]{min-height:auto;width:auto;accent-color:var(--blue)}
+#menus43 input[type=password]{width:155px}
+#menus43 #range{width:140px}
+#menus43 #tab41{max-width:210px!important}
+@media(max-width:1100px){
+ #menus43 .ribbon43{padding-inline:8px}
+ #menus43 .commands43 button{padding-inline:7px}
+ #menus43 #selection44 span{display:none}
+ header button[aria-controls]::after{margin-left:3px}
+}
+@media print{#menus43{display:none!important}}
+#menus43 #notice:empty,#menus43 #message:empty{display:none}
+#menus43 .ribbon43{display:flex;align-items:center;gap:8px;padding:6px 10px}
+#menus43 .groupPicker{width:auto;flex:none;background-color:var(--active);color:var(--blue);font-weight:600}
+#menus43 :is(#done,#exitTools){order:2;flex:none;background:none;border:none;box-shadow:none;font-size:17px}
+#menus43 .ribbon43 :is(.commands43,.insert43,#rights,#selection44){flex-wrap:nowrap;white-space:nowrap;gap:5px;margin:0}
+#menus43 .ribbon43 .commands43{flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;padding:3px}
+#menus43 .commands43 > *{flex:none}
+#menus43 #selection44 span{display:none}
+#menus43 #selection44{padding-left:8px;border-left:1px solid var(--line)}
+#menus43 .toolHint{border:none;box-shadow:none;background:none;color:var(--blue);font-size:16px}
+#menus43 :is(#message,#notice):not(:empty){max-width:24%;max-height:38px;overflow:auto;margin:0}
+#pageJump{display:flex;align-items:center;justify-content:center;gap:2px;padding:6px 0;border-top:1px solid var(--line)}
+#pageJump :is(button,input){padding:3px;margin:0;min-width:0;height:28px}
+#pageJump button{width:24px}
+#pageJump #num{width:42px;text-align:center;appearance:textfield}
+#pageJump #num::-webkit-inner-spin-button{display:none}
+#pageJump #count{font-size:11px}
+@media(max-width:1190px){
+ #menus43 .commands43 button svg,#menus43 #amount44{display:none}
+ #menus43 .commands43 button{padding-inline:5px}
+ #menus43 .ribbon43{gap:4px;padding-inline:6px}
+}
+#toolHelp{margin:0;width:320px;padding:14px;line-height:1.5;border:1px solid var(--line);background:var(--panel-solid);color:inherit;border-radius:12px;box-shadow:0 6px 24px #0002}
+
+/* Keep mode switches accessible while scrolling long tool panels. */
+body:not(.empty) #sideTools{display:flex;flex-direction:column;overflow:hidden;padding:10px 0 0}
+#sideTools #segment{width:auto;margin:0 9px 8px;flex:none;align-items:center}
+#sideTools #segment button{width:auto;margin:0;min-height:30px;padding:5px 3px;gap:3px}
+#sideTools #segment #sideToggle{display:grid;place-items:center;width:26px;color:var(--minor);border-left:1px solid var(--line)}
+#segment #sideToggle svg{display:block;width:16px;height:16px}
+#sideTools>:is(#details,#editingPanel,#reviewPanel){flex:1;min-height:0;overflow:auto;scrollbar-width:thin;padding:6px 14px 16px;margin:0}
+#sideTools h3:has(.foldTitle){display:flex;align-items:center;gap:4px;border-top:1px solid var(--line);padding-top:9px;margin:9px 0}
+#sideTools #details h3:first-child{border:none;padding-top:0;margin-top:0}
+#details hr{display:none}
+#sideTools .foldTitle{flex:1;display:flex;align-items:center;gap:7px;padding:5px 0;border:none;box-shadow:none;background:none;font:inherit;color:inherit;text-align:left}
+#sideTools .foldTitle:hover{color:var(--blue)}
+.foldTitle:before{content:'';width:6px;height:6px;border:solid var(--minor);border-width:0 1.6px 1.6px 0;transform:rotate(-45deg);margin:0 3px}
+.foldTitle[aria-expanded=true]:before{transform:rotate(45deg) translateY(-2px)}
+#sideTools .foldAway,body.sideFold #sideTools>:not(#segment){display:none!important}
+body.sideFold main{grid-template-columns:162px minmax(0,1fr) 48px}
+@media(max-width:1180px){body.sideFold main{grid-template-columns:138px minmax(0,1fr) 48px}}
+body.sideFold #sideTools #segment{flex-direction:column;background:none;margin:0;gap:6px}
+body.sideFold #sideTools #segment button{width:34px;height:34px;flex:none;font-size:0;gap:0;justify-content:center}
+body.sideFold #sideTools #segment #sideToggle{order:-1;border:none;width:34px}
+body.sideFold #sideTools #segment svg{display:block;width:17px;height:17px}
+body.sideFold #segment .chosen{background:var(--active);color:var(--blue)}
+
+/* Page navigation stays usable with either sidebar folded. */
+#railTitle{padding:7px 6px;gap:4px}
+#railTitle #railCount43{padding-inline:4px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+#railToggle{display:grid;place-items:center;border:0;background:none;box-shadow:none;padding:4px;width:25px;height:30px;color:var(--minor)}
+#railToggle svg{width:16px;height:16px}
+#railToggle:hover{background:var(--active);color:var(--blue)}
+body.compact main{grid-template-columns:48px minmax(0,1fr) 282px}
+@media(max-width:1180px){body.compact main{grid-template-columns:48px minmax(0,1fr) 256px}}
+body.sideFold.compact main{grid-template-columns:48px minmax(0,1fr) 48px}
+body.compact #railTitle{justify-content:center;border:none;padding-top:13px}
+body.compact #railToggle{width:34px;height:34px}
+body.compact #railTitle>:not(#railToggle),body.compact #rail :is(#previews,#bar44){display:none!important}
+body.compact #pageJump{margin-top:auto;flex-direction:column;gap:4px;padding-block:10px}
+body.compact #pageJump button{width:32px}
+body.compact #pageJump #num{width:40px;font-size:12px}
+header #sidebar::after{display:none}
+#signature :is(select,input),#verification input:not([type=checkbox]){display:block;width:100%;margin:7px 0 12px}
+#signature #identity17,#signResult{white-space:pre-wrap;overflow-wrap:anywhere}
+#signature select{max-width:100%}
+#signature,#verification{width:min(540px,90vw)}
+#verification label{display:block;margin:12px 0}
+#verification #trust17{width:16px;min-width:16px;height:16px;padding:0;vertical-align:middle;accent-color:var(--blue)}
+section:has(#findBar:not([hidden])){grid-template-rows:44px auto minmax(0,1fr)}
+#findBar{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);background:var(--panel);padding:6px 12px}
+#findBar #query{width:0;min-width:70px;flex:1;max-width:440px;border-radius:9px;padding:6px 10px}
+#findBar button{display:grid;place-items:center;width:29px;height:29px;padding:4px}
+#closeFind{font-size:18px}
+#findCount{font-size:12px;color:var(--minor);font-variant-numeric:tabular-nums}
+nav #openFind{margin-left:auto}
+#openFind[aria-expanded=true]{background:var(--active);color:var(--blue)}
+#paper .hit{pointer-events:none;background:#ffdf4570;outline:none}
+#paper .current48{background:#ff9a3388;outline:2px solid #e77900}
+#case48[aria-pressed=true]{background:var(--active);color:var(--blue)}
+body.empty header #fileBtn49{display:inline-flex!important}
+#fileBtn49::after{content:'⌄';margin-left:5px}
+#fileMenu49{margin:0;padding:5px;width:274px;background:var(--panel-solid);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 32px #0002;max-height:calc(100vh - 65px);overflow:auto}
+#fileMenu49 button{width:100%;display:flex;align-items:center;gap:10px;border:none;background:none;box-shadow:none;padding:8px 10px;font-size:13px;font-weight:500}
+#fileMenu49 button:enabled:is(:hover,:focus-visible){color:var(--blue);background:var(--active)}
+#fileMenu49 svg{width:16px;height:16px}
+#fileMenu49 span{margin-left:auto;font-size:11px;color:var(--minor)}
+#fileMenu49 hr{margin:5px 7px}

@@ -6,6 +6,8 @@ ipcRenderer.on('open-pdf',(_,name,bytes,combine)=>{
  else queue.push([name,bytes,combine])
 })
 contextBridge.exposeInMainWorld('desktopPDF',{
+ savePDF:(name,bytes)=>ipcRenderer.invoke('save-pdf-as',name,bytes),
+ dsc:(op,id,bytes,extra)=>ipcRenderer.invoke('windows-dsc',op,id,bytes,extra),
  reference:code=>ipcRenderer.invoke('eci-reference',code),
  tiff:(op,data)=>ipcRenderer.invoke('tiff-stream',op,data),
  appInfo:()=>ipcRenderer.invoke('app-info'),

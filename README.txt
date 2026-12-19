@@ -1,4 +1,4 @@
-OMEGA PRESS PDF | Windows x64 | version 3.11
+OMEGA PRESS PDF | Windows x64 | version 3.19
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
@@ -107,7 +107,7 @@ bundled notices and https://github.com/naptha/tesseract.js.
 1.7 | Desktop workspace
 Open PDFs in tabs with Ctrl+O or drop files onto the window. Recent lists up to
 eight original files in this session only. Clear via Recent. A dot marks edited
-tabs. Save a copy exports a separate file, so the edited indicator remains.
+tabs. Desktop Save As updates the tab name and clears the edited indicator after a successful write.
 Use Ctrl+S for a copy, Ctrl+Z and Ctrl+Y for undo/redo, Ctrl+0 to fit, Ctrl
 plus/minus to zoom, Page Up/Down to navigate and Ctrl+F to search. The sidebar
 button toggles thumbnails. Inspect shows print tools. Edit shows page editing.
@@ -152,8 +152,7 @@ sensitive content detection. Protect the exported file separately if needed.
 Sign a final unsigned PDF with a trusted local PKCS#12 file containing one
 RSA private key. Creates a detached invisible SHA-256 CMS signature on a
 separate unencrypted PDF. Verify it independently. Editing a signed file
-can invalidate signatures. No trusted timestamp, hardware token, trust
-validation, revocation check or incremental co-signing. No certificate
+can invalidate signatures. No trusted timestamp or incremental co-signing. No certificate
 or key is supplied. Includes node-forge 1.4.5 (BSD, signing/LICENSE).
 
 2.1 | Export & print
@@ -458,3 +457,32 @@ Choose a saved entry and Load to reuse it offline. Saved files remain in this lo
 RGB driver profiles, DeviceLinks, proprietary RIP packages and white/varnish plates stay in the RIP.
 Never convert twice. For monochrome, use the controller or CTP black curve and verify a single K separation.
 The machine list is a planning aid based on the capacity report. No machine has been physically profiled.
+
+3.12 | On-page editing
+Double-click supported text in Inspect, or choose Edit > Edit on page.
+Type and press Enter to apply, or Escape to cancel. Drag a single isolated text run,
+image or path to move it. Use the corner handle to resize artwork proportionally.
+Use Add text for a printable FreeText annotation. Click Done editing on page for other tools.
+Copy editing relies on unique lines with supported font mappings. Check spacing, available
+glyphs and line length in the saved copy. Scans, nested forms and ambiguous text need other tools.
+Deleting an object is not redaction. Use the redaction workflow for confidential material.
+
+3.13  PDF tools and Pages expand below the header. Choose a group to see its commands. Click the active menu again or press Escape to collapse it. File pickers and detailed settings still use dialogs.
+3.14  Use the selector at the start of the single command row to change groups. Page navigation and thumbnail selection are in the left sidebar.
+3.15  Use the arrow beside Review to fold the right sidebar. Click any mode icon to expand it. The app remembers the sidebar state. Click section headings in Inspect and Review to fold individual groups.
+3.16  Fold the left sidebar using the arrow beside Pages or the header sidebar button. Page navigation stays available. Each sidebar remembers its own state.
+
+3.17 | Review > Sign with DSC
+For a USB DSC, install the provider driver and connect the token. Choose Windows
+certificate or USB DSC token and refresh. Windows PowerShell 5.1 and a signing
+certificate with a private key in Current User > Personal are required. A raw
+PKCS#11 module alone is insufficient. Confirm the thumbprint and enter your PIN
+only in the provider window. The app requests a detached CMS signature without
+exporting your key. Windows signing and file validation support up to 128 MiB.
+Save the signed copy separately. No visible stamp is added.
+Review > Validate signatures checks a single detached signature on the original
+file from disk. Windows trust is optional and may contact CA servers for chain
+and revocation information. It checks current Windows policy, not historical
+validity, legal identity or eligibility for a specific e-filing portal.
+3.18  Ctrl+F opens live Find. Aa matches case. Enter or F3 moves forward and Shift reverses direction. Escape clears the search. Ctrl+Shift+F shows up to 200 result snippets. MuPDF returns up to 500 highlight rectangles per page. A plus sign flags potentially incomplete counts. Run OCR first on image-only PDFs.
+3.19  File menu. Ctrl+O opens files, Ctrl+S or Ctrl+Shift+S saves as PDF, Ctrl+W closes the active document. Compress PDF creates image-only RGB pages and can increase file size. Optimize PDF keeps text and vectors and compares output size before saving. Keep original signed documents.

@@ -52,7 +52,7 @@ export function getDocStats(d){
  return {pages,words,chars,images,annotations,links,bookmarks,encrypted}
 }
 
-export function searchAllPages(d,query,maxMatches=200){
+export function searchAllPages(d,query,maxMatches=200,options=''){
  const q=String(query||'').trim()
  if(!q)return []
  const results=[],n=d.countPages(),ql=q.toLowerCase()
@@ -60,14 +60,14 @@ export function searchAllPages(d,query,maxMatches=200){
   const p=d.loadPage(i)
   let hits,st
   try{
-   hits=p.search(q,'')
+   hits=p.search(q,options)
    if(!hits?.length)continue
    st=p.toStructuredText('')
    const raw=st.asText().replace(/\s+/g,' ')
-   const low=raw.toLowerCase()
+   const low=options.includes("ignore-case")?raw.toLowerCase():raw
    let from=0
    for(let k=0;k<hits.length&&results.length<maxMatches;k++){
-    const at=low.indexOf(ql,from)
+    const at=low.indexOf(options.includes("ignore-case")?ql:q,from)
     let snippet=q
     if(at>=0){
      const start=Math.max(0,at-28),end=Math.min(raw.length,at+q.length+36)
