@@ -2,18 +2,11 @@
 
 Omega Press PDF is a free, offline PDF editor for Windows x64. Open PDFs and images in tabs, edit text and objects, and prepare files for digital or large-format printing.
 
-[Latest published Windows release](https://github.com/pastemedia/Omega-PDF-Editor/releases/latest) · [Releases and checksums](https://github.com/pastemedia/Omega-PDF-Editor/releases) · [User guide](README.txt)
-
-Version 3.22 supports paired duplex layouts for Combine, Repeat and Cut & Stack, separate front and back exports, sheet proofs and mixed quantities for same-size labels.
+[Published Windows release (3.5)](https://github.com/pastemedia/Omega-PDF-Editor/releases/download/v3.5.0/OmegaPress-3.5-Setup-x64.exe) · [Releases and checksums](https://github.com/pastemedia/Omega-PDF-Editor/releases) · [User guide](README.txt)
 
 ![Selecting pages in Omega Press PDF](docs/workspace.png)
 
 ## Features
-- Compare digital and offset stock, pair front and back designs, and estimate paper weight, sheet counts and production costs in Imposition.
-- Use File → Watermark to position, resize and rotate text or image watermarks. Adjust opacity and apply to one page or all pages.
-- Use File for Save As, image-only compression and lossless optimization. Collapse either sidebar for more workspace.
-- Find text across pages with Ctrl+F. Use Enter and Shift+Enter to move between matches.
-- Sign using a PFX file or a Windows certificate provider. Validate a single detached signature and optionally check Windows trust and revocation online. Hardware token testing is pending.
 
 - Preview imposed artwork, zoom and pan, compare label stocks and adjust horizontal and vertical gaps. [View imposition preview](docs/imposition.png)
 

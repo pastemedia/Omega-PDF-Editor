@@ -167,7 +167,7 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <label><input type=checkbox id="erase"> Remove object</label><p id="directNote"></p>
 <div id=actions30><button id="previewChange">Preview</button> <button class="primary" id="commit">Apply</button></div></div></div>
 <p>Supported page content only. Nested forms and complex text are excluded. Removal is not secure redaction.</p></dialog>
-<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.22 · RTX AI</span></footer>
+<dialog id=recents><button style="float:right" id=exitRecent>Done</button><h2>Recent files</h2><p>Original files opened in this session</p><div id=recentList></div><button id=forget>Clear recent list</button></dialog><footer><span id=pageInches aria-label="Page size in inches"><b id=inchSize></b><span id=inchName></span></span><span id=status>Loading PDF engine…</span><span>●　Offline　 ·　 v3.36 · RTX AI</span></footer>
 <dialog id=combine42>
 <button id=exit42 style="float:right">Close</button>
 <h2>Combine files</h2>
@@ -179,7 +179,131 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <p id=note42 role=status></p>
 <button class=primary id=create42>Create PDF in new tab</button> <button hidden id=cancel42>Cancel</button>
 </dialog>
-<dialog id=sheet class=easy37><button style="float:right" id=closeSheet>Done</button><h2>Print layout <span id=switch37><button id=simple37 aria-pressed=true>Simple</button><button id=pro37 aria-pressed=false>Advanced</button></span></h2>
+<dialog id=sheet class=easy37><button style="float:right" id=closeSheet>Done</button><h2>Print layout <span id=switch37><button id=simple37 aria-pressed=true>Simple</button><button id=pro37 aria-pressed=false>Advanced</button><button id=mixed53 aria-pressed=false>Mixed sizes</button><button id=offset62 aria-pressed=false>Offset</button><button id=coverTab65 aria-pressed=false>Cover</button></span></h2>
+<div id=nest53 hidden>
+<div id=settings65 hidden>
+<strong>1　Outside cover</strong>
+<label>Binding<select id=binding66><option value=soft>Perfect bound</option><option value=case>Hardcover case</option></select></label>
+<div id=case66 hidden>
+<label>Case artwork<select id=art66><option value=template>Assembly template</option><option value=parts>Board pages and background</option><option value=wrap>Existing case wrap</option></select></label>
+<div class=row53><label>Block W (mm)<input type=number id=blockW66 value=148></label><label>Block H (mm)<input type=number id=blockH66 value=210></label></div>
+<div class=row53><label>Board mm<input type=number id=board66 value=2.5 step=0.1></label><label>Square mm<input type=number id=square66 value=3 step=0.1></label></div>
+<div class=row53><label>Joint mm<input type=number id=joint66 value=8 step=0.1></label><label>Turn-in mm<input type=number id=turn66 value=18 step=0.1></label></div>
+<small>Square is board overhang. Turn-in wraps around the outside edges.</small>
+<label>Case spine<select id=build66><option value=standard>Block + 2 board thicknesses</option><option value=hollow>Hollow · Block + 1.5 boards</option><option value=manual>Custom strip width</option></select></label>
+<label>Strip width mm<input type=number id=strip66 step=0.01></label>
+<div id=bg66 hidden><small>Background across joints, turn-ins and blank spine · CMYK %</small>
+<div class=row53><label>C<input id=C66 type=number min=0 max=100 value=0></label><label>M<input id=M66 type=number min=0 max=100 value=0></label><label>Y<input id=Y66 type=number min=0 max=100 value=0></label><label>K<input id=K66 type=number min=0 max=100 value=0></label></div></div>
+</div>
+<label>Artwork<select id=source65><option value=parts>Separate cover pages</option><option value=wrap>Existing full wrap</option></select></label>
+<small id=count65></small>
+<div class=row53><label><span id=frontLabel65>Front</span><input id=front65 type=number min=1 value=1></label><label>Back<input id=back65 type=number min=1 value=2></label><label>Spine<input id=spine65 type=number min=1 placeholder="Blank"></label></div>
+<label><input id=rtl65 type=checkbox> Right-edge binding</label>
+<strong id=spineTitle66>2　Spine width</strong>
+<label>Source<select id=method65><option value=caliper>Measured sheet thickness</option><option value=gsm>Paper GSM and bulk</option><option value=fixed>Bindery spine measurement</option></select></label>
+<label>Interior pages, including blanks<input id=pages65 type=number min=1 placeholder="Exclude covers"></label>
+<label>Thickness of one sheet (mm)<input id=caliper65 type=number value=0.1 step=0.001></label>
+<div class=row53 id=paper65><label>GSM<input id=gsm65 type=number value=80></label><label>Bulk (cm³/g)<input id=bulk65 type=number value=1.25 step=0.01></label></div>
+<label>Glue allowance (mm)<input id=glue65 type=number min=0 step=0.1 value=0.5></label>
+<label>Measured spine (mm)<input id=fixed65 type=number step=0.01></label>
+<small id=width65></small>
+<strong>3　Finishing · mm</strong>
+<div class=row53><label>Hinge inset<input id=hinge65 type=number min=0 value=7 step=0.5></label><label>Source bleed<input id=bleed65 type=number min=0 value=0 step=0.5></label></div>
+<small id=notes66>Pink marks trim and spine. Dashed blue marks hinge scores. Guides appear only on the proof. Confirm dimensions with the bindery.</small>
+</div>
+<div id=settings62 hidden>
+<strong>1　Folded sections</strong>
+<label>Folding scheme<select id=scheme64><option value="">Single fold · Nested folios</option><option value=auto>Auto · Compare multi-fold</option><option value=8pp>8 pages · 2 folds</option><option value=16pp>16 pages · 3 folds</option><option value=32pp>32 pages · 4 folds</option></select></label>
+<small id=hint64 hidden>Sheetwise · Cut repeats apart before folding. Trim closed edges after folding. Allow for finishing in your source. No creep compensation.</small>
+<small id=single64>Actual size · Cut spreads apart, fold once, nest from outside in, then gather in order.</small>
+<label>Maximum pages per section<select id=limit62><option value=0>One booklet</option><option>4</option><option>8</option><option>12</option><option selected>16</option><option>20</option><option>24</option><option>28</option><option>32</option></select></label>
+<label><input id=rtl62 type=checkbox> Right-edge binding</label>
+<details id=bind63><summary>Binding and creep</summary>
+<label><input type=checkbox id=creep63> Shift inner pages toward spine</label>
+<div class=row53><label>Thickness mm<input id=caliper63 type=number min=0.001 step=0.01 value=0.1></label><label>Factor<input id=factor63 type=number min=0.01 max=2 step=0.05 value=1></label></div>
+<label>Spine safety guide (mm)<input id=safe63 type=number min=0 step=0.5 value=0></label>
+<small>Measure one sheet. Shift per nesting level equals thickness × factor. The blue guide is preview only.</small></details>
+<small id=alert63 role=status></small>
+<details id=fold63><summary>Folding guide</summary>
+<div class=row53><button id=prev63 aria-label="Previous section">‹</button><span id=title63></span><button id=next63 aria-label="Next section">›</button></div>
+<small id=guideText64>Cut spreads apart. Fold on the centre line. Place folio 2 inside 1 and continue inward. Select a spread to preview it.</small>
+<div id=map63></div></details>
+<strong>2　Press sheet · mm</strong>
+<label>Press method<select id=method62><option value=sheetwise>Sheetwise</option><option value=turn>Work-and-turn</option><option value=tumble>Work-and-tumble</option></select></label>
+<div class=row53><label>Width<input type=number id=W62 value=720></label><button id=swap62 aria-label="Swap sheet dimensions">⇄</button><label>Height<input type=number id=H62 value=520></label></div>
+<div class=row53><label>Margin<input id=margin62 type=number value=15></label><label>Gap<input id=gutter62 type=number value=12></label><label>Bleed<input id=bleed62 type=number value=0></label></div>
+<label><input id=marks62 type=checkbox checked> Trim and registration marks</label>
+<label>Grain parallel to<select id=grain62><option value="">Unknown</option><option value=height>Sheet height</option><option value=width>Sheet width</option></select></label>
+<small id=grainNote62></small>
+<strong>3　Run estimate</strong>
+<div class=row53><label>Copies<input type=number id=copies62 value=1000></label><label>Inks / form<input type=number id=inks62 value=4></label></div>
+<label>Setup sheets per form<input type=number id=setup62 value=20></label>
+<small>Assumes the same ink set throughout. Setup stock is added separately.</small>
+<details id=costPanel63><summary>Compare costs</summary>
+<label><input id=cost63 type=checkbox> Rank methods by cost</label>
+<label>Per sheet<input id=paper63 type=number min=0 step=any></label>
+<label>Per plate<input id=plate63 type=number min=0 step=any></label>
+<label>Per 1,000 impressions<input id=press63 type=number min=0 step=any></label>
+<small>Use one currency. Enter zero to exclude a cost. Finishing, tax and setup time are excluded.</small></details>
+<small id=total63></small><div id=compare62></div>
+</div>
+<div id=settings53>
+<strong>1　Artwork</strong>
+<p>Actual size · Trim box or crop box. Combine files first to mix jobs.</p>
+<label>Cut shape<select id=shape56><option value=rect>Rectangles</option><option value=circle>Round stickers</option><option value=trace>Transparent artwork</option></select></label>
+<div id=production61 hidden>
+<label>Production preset<select id=preset61><option value="">Manual setup</option><option value=dtf300>DTF · 300 mm roll</option><option value=dtf600>DTF · 600 mm roll</option><option value=uv>UV · A3 sheet</option></select></label>
+<label>Available stock<select id=stock61><option value="">Compare all sizes</option></select></label>
+<label><input type=checkbox id=mirror61> Mirror transfer horizontally</label>
+<small id=warn61 hidden>Mirrored output. Disable mirroring in the RIP to avoid reversing twice.</small>
+<details><summary>Save machine settings</summary>
+<label>Preset name<input type=text id=name61 maxlength=48 placeholder="Machine and media"></label>
+<button id=store61>Save new preset</button> <button id=remove61 disabled>Delete selected</button>
+<small id=notice61 role=status>Stored locally. Quantities and prices stay with the job.</small></details>
+</div>
+<div id=trace57 hidden><label>Trace<select id=detail58><option value=hull>Convex envelope</option><option value=detail>Follow artwork edges</option></select></label>
+<div id=options58 hidden><label><input id=holes58 type=checkbox> Cut internal holes</label>
+<label>Edge smoothing<select id=smooth58><option value=0>Off · Pixel edges</option><option value=0.05 selected>Fine · 0.05 mm</option><option value=0.15>Medium · 0.15 mm</option></select></label>
+<small>Separate islands can cut separately. Offset may close gaps and holes. Inspect the pink paths before cutting.</small></div>
+<small id=convex58>One convex outline per page. Holes and inward curves are bridged. Check the pink line before cutting.</small><label>Outward offset (mm)<input id=offset57 type=number min=0 max=20 step=0.1 value=1></label><label>Allowed rotations<select id=turn57><option value=360>Upright only</option><option value=180 selected>0° and 180°</option><option value=90>Every 90°</option><option value=45>Every 45°</option><option value=30>Every 30°</option></select></label><small>Use upright only for directional stock or grain.</small></div>
+<div id=inks60 hidden>
+<label>Print output<select id=output60>
+<option value=art>Artwork only</option><option value=white>White plate only</option><option value=varnish>Varnish plate only</option><option value=dtf>Artwork + white</option><option value=uv>Artwork + varnish</option><option value=both>Artwork + white + varnish</option></select></label>
+<div id=info60 hidden><small>White previews in cyan and varnish in magenta. Match spot names in your RIP. Masks follow opacity and stop at cut paths.</small>
+<div id=white60 hidden><label>White spot name<input type=text id=whiteName60 value=White maxlength=40></label>
+<div class=row53><label>Edge mm<input type=number id=whiteEdge60 min=-3 max=3 step=0.05 value=-0.15></label>
+<label>Alpha %<input type=number id=whiteAlpha60 min=1 max=100 value=50></label>
+<label>Tint %<input type=number id=whiteTint60 min=1 max=100 value=100></label></div></div><div id=varnish60 hidden><label>Varnish spot name<input type=text id=varnishName60 value=Varnish maxlength=40></label>
+<div class=row53><label>Edge mm<input type=number id=varnishEdge60 min=-3 max=3 step=0.05 value=0></label>
+<label>Alpha %<input type=number id=varnishAlpha60 min=1 max=100 value=50></label>
+<label>Tint %<input type=number id=varnishTint60 min=1 max=100 value=100></label></div></div><small>Negative edge shrinks the mask. Positive expands it. Alpha sets minimum opacity. Combined files use overprint. Check a proof before production.</small></div></div>
+<div id=round56 hidden><small id=roundHint57>Each square trim sets the diameter. Corners are clipped. Use CutContour PDF at 100% scale, aligned with the printed front.</small>
+<label><input type=checkbox id=dots56> Black corner dots · 5 mm diameter</label></div>
+<label>Media<select id=media55><option value=sheet>Sheets</option><option value=roll>Roll · Flex, UV, DTF</option></select></label>
+<div id=roll55 hidden><div class=row53><label>Custom width (mm)<input type=number id=width55 placeholder="Optional"></label><label>Panel max (mm)<input type=number id=max55 min=1 max=5080 value=1500></label></div><small>Single-sided. Each PDF page ends after the last piece plus clearance.</small></div>
+<label id=order55>Page order<select id=pair54><option value="">Single-sided</option><option value=alternate>Front, back, front, back</option><option value=split>All fronts, then all backs</option></select></label>
+<div id=duplex54 hidden><label>Turn sheet on<select id=flip54><option value=long>Long edge</option><option value=short>Short edge</option></select></label><small>Match front and back trim sizes. Check a two-sided proof before printing.</small></div>
+<label><span id=copies54>Copies in page order</span><textarea id=qty53 rows=2 placeholder="One of each"></textarea></label>
+<small id=qtyHint53></small>
+<strong>2　Spacing in mm</strong>
+<div class=row53><label>Margin<input id=margin53 type=number min=0 value=6></label><label>Clear gap<input id=gap53 type=number min=0 value=3></label><label>Bleed<input id=bleed53 type=number min=0 value=0></label></div>
+<label id=turnRow56><input id=rotate53 type=checkbox checked> Allow 90° rotation</label>
+<label id=marksRow56><input id=marks53 type=checkbox> Cut and registration marks</label>
+<details id=custom55><summary>Add custom paper (mm)</summary><div class=row53><label>Width<input type=number id=width53></label><label>Height<input type=number id=height53></label></div></details>
+<strong>3　Compare media</strong>
+<label>Rank by<select id=rank55><option value=area>Least material area</option><option value=cost>Lowest material cost</option></select></label>
+<details id=priceBox55><summary id=priceTitle55>Prices per sheet</summary>
+<small>Use one currency. Cost ranking includes only priced sizes. Ink and finishing excluded.</small>
+<div id=rates55></div></details>
+<small>Waste includes margins and bleed.</small>
+<div id=results53></div>
+</div>
+<div id=proof53>
+<div class=row53><button id=prev53 aria-label="Previous sheet">‹</button><span id=page53></span><button id=next53 aria-label="Next sheet">›</button><label><input type=checkbox checked id=guides53> Trim preview</label></div>
+<div id=stage53><canvas id=canvas53 hidden></canvas></div>
+<div id=message53 role=status></div>
+<div class=row53><button id=csv53>Positions CSV</button><button id=steps54>Cut steps CSV</button><button id=proof54>Proof PDF</button><button id=save53 class=primary>Save print PDF</button></div>
+</div></div>
 <div id=layout33>
 <div id=config33>
 <div id=pressStart51><label>Press setup<select id=press51><option value=custom>Custom</option><option value=digital>Digital</option><option value=offset>Offset</option></select></label><button id=compare51>Compare sheets</button></div>
@@ -237,7 +361,7 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <label id=gridOrderLabel>Reading order<select id=gridOrder><option value=lr-tb>Left → Right, Top → Bottom</option><option value=rl-tb>Right → Left, Top → Bottom</option><option value=tb-lr>Top → Bottom, Columns</option></select></label>
 <label id=stackBatchLabel hidden>Cut &amp; stack batch size (0 = all)<input id=stackBatch type=number min=0 value=0></label>
 <details id=prepressPanel><summary style="font-size:12px;font-weight:600;cursor:pointer;margin:6px 0">Duplex, fold &amp; slug line</summary>
-<label>Backup method<select id=backupMethod><option value=sheetwise>Sheetwise (Work &amp; Back)</option><option value=work-turn>Work-and-Turn (1 plate, H-centre)</option><option value=work-tumble>Work-and-Tumble (Flop, V-centre)</option></select></label>
+<label>Backup method<select id=backupMethod><option value=sheetwise>Sheetwise (Work &amp; Back)</option><option value=work-turn>Horizontal centring</option><option value=work-tumble>Vertical centring + tumble</option></select></label>
 <label>Duplex flip<select id=duplexFlip><option value=long>Long-edge (standard)</option><option value=short>Short-edge (tumble 180°)</option></select></label>
 <div><label>Back shift X<input id=backShiftX type=number step=any value=0></label><label>Back shift Y<input id=backShiftY type=number step=any value=0></label></div>
 <label><input id=foldMarks type=checkbox> Centre fold line (spine)</label>
@@ -333,7 +457,7 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <section class=tbCard><h3>Gang-Run Slot Balancer &amp; T-Cut</h3><div class=inlineRow><input id=tbGangQty value="500,300,150,50" placeholder="Quantities CSV"><label>Slots<input id=tbGangSlots type=number min=1 value=8 style="width:60px"></label><button id=tbCalcGang class=primary>Balance</button></div><pre id=tbGangOut style="font-size:11px;margin:4px 0 0;white-space:pre-wrap;color:var(--ink)"></pre></section>
 </div></dialog>
 <dialog id=aboutDlg style="max-width:560px"><button style="float:right" id=aboutClose>Close</button>
-<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px"><img src="omega.svg" width="52" height="52" alt=""><div><h2 style="margin:0">Omega Press PDF</h2><div id=aboutVersion style="color:var(--minor);font-size:13px">Version 3.22.0 · Offline Desktop Edition</div></div></div>
+<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px"><img src="omega.svg" width="52" height="52" alt=""><div><h2 style="margin:0">Omega Press PDF</h2><div id=aboutVersion style="color:var(--minor);font-size:13px">Version 3.36.0 · Offline Desktop Edition</div></div></div>
 <p style="line-height:1.6">Free, offline PDF reader, editor, and prepress imposition studio for Windows x64. Built with Electron, MuPDF 1.28.6, Tesseract OCR (EN/HI/BN), and <strong>DocEnhanceNet</strong> (NVIDIA RTX 3060 GPU-trained, +10.65 dB PSNR).</p>
 <div id=aboutRuntime style="font-size:12px;color:var(--minor);background:var(--hover);padding:10px;border-radius:10px;margin:10px 0"></div>
 <hr><h3>Updates from GitHub</h3>

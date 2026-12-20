@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {hardcoverCaseGeometry} from './impose_pro.js'
+import {detailed58} from './detail58.js'
 import * as M from './node_modules/mupdf/dist/mupdf.js'
 const pt=72/25.4
 const nums=a=>a.map(v=>v.toFixed(5)).join(' ')
@@ -134,10 +136,16 @@ export function cutGuides(opt,plan){
  const d=new M.PDFDocument(),H=opt.H*pt
  try{
   const res={ColorSpace:{Cut:['Separation','CutContour','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[0,1,0,0],N:1}]}}
-  for(const side of plan.sides){
+  for(const [n,side] of plan.sides.entries()){
+   if(plan.duplex&&n%2)continue
+   const height=plan.lengths?plan.lengths[n]*pt:H
    let path='q /Cut CS 1 SCN 0.25 w\n'
-   side.forEach((_,j)=>{path+=outline(...placement(plan,j,H),plan.w,plan.h,plan.shape==='oval')+'S\n'})
-   d.insertPage(-1,d.addPage([0,0,opt.W*pt,H],0,res,path+'Q'))
+   if(plan.contour){
+    for(const r of plan.bins[n])for(const loop of r.loops??[r.path])path+=polygon57(r,height,loop)+'S\n'
+   }else if(plan.circle){
+    for(const r of plan.bins[n])path+=outline(r.x,height-r.y-r.h,r.w,r.h,true)+'S\n'
+   }else side.forEach((_,j)=>{path+=outline(...placement(plan,j,H),plan.w,plan.h,plan.shape==='oval')+'S\n'})
+   d.insertPage(-1,d.addPage([0,0,opt.W*pt,height],0,res,mirror61(path+'Q',opt.W*pt,opt)))
   }
   const buf=d.saveToBuffer('compress')
   try{return buf.asUint8Array().slice()}finally{buf.destroy()}
@@ -167,9 +175,10 @@ export function layout(src,opt){
  const offset=opt.pageAngles?.[ids[i]]??0
  if(![0,90,180,270].includes(offset))throw Error('Invalid page rotation.')
  const mixed=i>0&&(Math.abs(w-pages[0].w)>.05||Math.abs(h-pages[0].h)>.05)
- if(!labels&&mixed&&!opt.scaleToFit&&!(offset%180&&Math.abs(h-pages[0].w)<=.05&&Math.abs(w-pages[0].h)<=.05))throw Error('Mixed trim sizes. Check page '+(ids[i]+1)+'.')
+ if(opt.mode!=="nest"&&!labels&&mixed&&!opt.scaleToFit&&!(offset%180&&Math.abs(h-pages[0].w)<=.05&&Math.abs(w-pages[0].h)<=.05))throw Error('Mixed trim sizes. Check page '+(ids[i]+1)+'.')
  pages.push({w,h,cut,outer,matrix,source:ids[i],offset,mixed})
  }
+ if(opt.mode==="nest")return pages
  if(labels)return labelLayout(pages,opt)
  const edge=(bleed+(marks?6:0))*pt
  const hasMarginOverride=opt.marginLeft!=null||opt.marginRight!=null||opt.marginTop!=null||opt.marginBottom!=null
@@ -381,8 +390,8 @@ export function sheets(src,opt,plan,baked=false,selected=null){
  try{
  if(!baked)src.bake(true,true)
  const {pages,sides,w,h,mx,my,gap,cols,turn}=plan,{book,marks}=opt
- const cache=new Map()
- const W=opt.W*pt,H=opt.H*pt,d=opt.bleed*pt
+ const cache=new Map(),forms60=new Map()
+ const W=opt.W*pt,d=opt.bleed*pt
  const dPlaced=plan.scale&&plan.scale!==1?d*plan.scale:d
  const intents=src.getTrailer().get('Root','OutputIntents')
  if(opt.profile){
@@ -390,6 +399,7 @@ export function sheets(src,opt,plan,baked=false,selected=null){
  out.getTrailer().get('Root').put('OutputIntents',[{Type:'OutputIntent',S:'GTS_PDFX',OutputConditionIdentifier:out.newString('Custom'),Info:out.newString(opt.profile.name),DestOutputProfile:icc}])
  }else if(!intents.isNull())out.getTrailer().get('Root').put('OutputIntents',map.graftObject(intents))
  for(const outputIndex of selected??sides.keys()){
+ const H=(plan.lengths?.[outputIndex]??opt.H)*pt
  const side=sides[outputIndex],sideIdx=outputIndex+(plan.previewStart||0)
  const isBack=(book||opt.paired||!opt.mode)&&sideIdx%2===1
  const shiftX=isBack?(plan.backShiftX||0):0
@@ -401,20 +411,30 @@ export function sheets(src,opt,plan,baked=false,selected=null){
  if(isBack&&plan.duplexShort&&!opt.paired){
   content+='q -1 0 0 -1 '+nums([W,H])+' cm\n'
  }
- side.forEach((i,j)=>{
- let [x,y]=placement(plan,j,H)
+ if(!opt.only60)side.forEach((i,j)=>{
+ const piece=plan.bins?.[outputIndex][j]
+ const w=piece?.w??plan.w,h=piece?.h??plan.h
+ let [x,y]=piece?[piece.x,H-piece.y-h]:placement(plan,j,H)
  x+=shiftX;y-=shiftY
  const creepDelta=book&&plan.creepPt?(plan.creepMode==='split'?(creepDepth-0.5)*plan.creepPt:creepShift):0
  if(book&&creepDelta&&plan.creepMode!=='scale'){
   x+=j===0?creepDelta:-creepDelta
  }
- if(marks)cuts+=marksFor(x,y,w,h,dPlaced,book,j)
+ if(marks&&plan.multi64){
+  if(piece.trim64)cuts+=marksFor(...piece.trim64,dPlaced,false,0)
+ }else if(marks)cuts+=marksFor(x,y,w,h,dPlaced,book||plan.offset62,plan.offset62?j%2:j)
  if(!pages[i])return
  const {matrix,outer}=pages[i]
  const [a,b,c,e,tx,ty]=matrix
- const rot=(placedAngle(plan,pages[i])+(opt.paired&&isBack?plan.backTurn:0))%360,sideways=rot%180===90
+ const rot=piece?.rot??(placedAngle(plan,pages[i])+(opt.paired&&isBack?plan.backTurn:0))%360,sideways=rot%180===90
  let m=rot===90?[b,-a,e,-c,ty,pages[i].w-tx]:rot===180?[-a,-b,-c,-e,pages[i].w-tx,pages[i].h-ty]:rot===270?[-b,a,-e,c,pages[i].h-ty,tx]:matrix.slice()
- if(plan.shape){
+ if(plan.contour){
+  // Convert clockwise top-left page rotation to PDF bottom-left coordinates.
+  const {cos,sin,dx,dy}=piece,v=ty-pages[i].h
+  m=[cos*a+sin*b,cos*b-sin*a,cos*c+sin*e,cos*e-sin*c,
+     cos*tx+sin*v-dx,cos*v-sin*tx+dy+h]
+ }
+ else if(plan.shape){
   const pw=sideways?pages[i].h:pages[i].w,ph=sideways?pages[i].w:pages[i].h
   const scale=opt.fit==='contain'?Math.min(w/pw,h/ph):Math.max((w+2*d)/pw,(h+2*d)/ph)
   m=m.map(v=>v*scale)
@@ -432,14 +452,14 @@ export function sheets(src,opt,plan,baked=false,selected=null){
   m[0]*=sx;m[2]*=sx
   if(j===0)m[4]+=w*(1-sx)
  }
- m[4]+=x;m[5]+=y
+ m[4]+=x+(piece?.shift63||0);m[5]+=y
  if(!cache.has(i))cache.set(i,form(out,map,src.findPage(pages[i].source),outer))
  res.XObject['P'+j]=cache.get(i)
  // §8 & §9.2 Asymmetric bleed clipping: 0 bleed at spine butt-join, full bleed on outer edges
- const clip=plan.shape
+ const clip=piece?.clip64?nums(piece.clip64)+' re W n ':plan.contour?polygon57(piece,H)+"W n ":plan.circle?outline(x-d,y-d,w+2*d,h+2*d,true)+'W n ':plan.shape
   ?outline(x-d,y-d,w+2*d,h+2*d,plan.shape==='oval')+'W n '
-  :book
-   ?nums(j===0?[x-dPlaced,y-dPlaced,w+dPlaced,h+2*dPlaced]:[x,y-dPlaced,w+dPlaced,h+2*dPlaced])+' re W n '
+  :book||plan.offset62
+   ?nums(j%2===0?[x-dPlaced,y-dPlaced,w+dPlaced,h+2*dPlaced]:[x,y-dPlaced,w+dPlaced,h+2*dPlaced])+' re W n '
    :''
  content+='q '+clip+nums(m)+' cm /P'+j+' Do Q\n'
  })
@@ -468,17 +488,645 @@ export function sheets(src,opt,plan,baked=false,selected=null){
   const safe=txt.replace(/[()\\]/g,'\\$&')
   content+=`q 0 0 0 0.7 k BT /Slug 6 Tf 1 0 0 1 18 6 Tm (${safe}) Tj ET Q\n`
  }
+ if((plan.circle||plan.contour)&&opt.dots56){
+  content+='q 0 0 0 1 k\n'
+  for(const x of [4*pt,W-4*pt])for(const y of [4*pt,H-4*pt])content+=outline(x-2.5*pt,y-2.5*pt,5*pt,5*pt,true)+'f\n'
+  content+='Q\n'
+ }
  if(plan.dots?.length){
   content+='q 0 0 0 1 k\n'
   for(const {x,y,r} of plan.dots)content+=outline(x-r,y-r,2*r,2*r,true)+'f\n'
   content+='Q\n'
  }
  if(opt.bar)content+=controlStrip(W,H)
- const pg=out.addPage([0,0,W,H],0,res,content)
- if(side.length===1&&!plan.shape){const rect=[mx,H-my-h,mx+w,H-my];pg.put('TrimBox',rect);pg.put('BleedBox',inset(rect,-dPlaced))}
+ if(opt.inks60){
+  if(opt.only60){content='';res.XObject={}}
+  content+=addPlates60(src,out,plan,outputIndex,H,res,opt.inks60,forms60)
+ }
+ if(plan.case66){
+  if(plan.fill)content='q '+nums(plan.fill.map(v=>v/100))+' k '+nums([0,0,W,H])+' re f Q\n'+content
+  if(opt.guide65||plan.template)content+=caseGuide66(plan)
+ }else if(plan.cover65&&opt.guide65)content+=coverGuide65(plan)
+ const pg=out.addPage([0,0,W,H],0,res,mirror61(content,W,opt))
+ if(plan.cover65){pg.put('TrimBox',plan.trim);pg.put('BleedBox',[0,0,W,H])}
+ if(side.length===1&&!plan.shape&&!plan.bins){const rect=[mx,H-my-h,mx+w,H-my];pg.put('TrimBox',rect);pg.put('BleedBox',inset(rect,-dPlaced))}
  out.insertPage(-1,pg)
  }
  const buf=out.saveToBuffer('compress')
  try{return buf.asUint8Array().slice()}finally{buf.destroy()}
  }finally{map.destroy();out.destroy()}
+}
+
+// Actual-size rectangular nesting. Free regions are disjoint,
+// so every split remains achievable with a straight cut.
+export function nestStocks(src,opt,stocks){
+ const {margin,gap,bleed,marks,rotate,quantities}=opt
+ if(![margin,gap,bleed].every(v=>Number.isFinite(v)&&v>=0))throw Error('Enter non-negative millimetres.')
+ if(marks&&(margin<10||gap<9))throw Error('For marks use at least 10 mm margin and 9 mm gap.')
+ const duplex=!!opt.pair54,n=src.countPages()/(duplex?2:1)
+ if(!Number.isInteger(n))throw Error('Two-sided nesting needs an even page count.')
+ if(quantities.length!==n||quantities.some(n=>!Number.isSafeInteger(n)||n<0))throw Error('Enter one whole quantity per '+(duplex?'pair.':'page.'))
+ const ids=quantities.flatMap((n,i)=>n?[i]:[])
+ const count=quantities.reduce((a,b)=>a+b,0)
+ if(!count||count>20000||ids.length>250)throw Error('Choose 1–20,000 pieces across up to 250 designs.')
+ const splitInput=opt.pair54==='split'
+ const fronts=ids.map(i=>duplex&&!splitInput?2*i:i)
+ const backs=duplex?fronts.map(i=>i+(splitInput?n:1)):[]
+ const pages=layout(src,{mode:'nest',trim:null,bleed,ids:fronts.concat(backs)})
+ const designs=pages.slice(0,ids.length)
+ const circle=!!opt.circle
+ if(circle){
+  if(marks)throw Error('Use corner dots for round stickers.')
+  if(opt.dots56&&margin<7)throw Error('Use at least 7 mm margin for corner dots.')
+  for(const p of pages)if(Math.abs(p.w-p.h)>.001)throw Error('Round stickers need square trim boxes. Check page '+(p.source+1)+'.')
+ }
+ if(duplex)designs.forEach((p,i)=>{
+  const b=pages[i+ids.length]
+  if(Math.abs(p.w-b.w)>.001||Math.abs(p.h-b.h)>.001)throw Error('Match trim size and orientation on pages '+(p.source+1)+' and '+(b.source+1)+'.')
+ })
+ const contour=!!opt.contour,cache57=new Map()
+ const step=rotate?(opt.step59??180):360
+ if(contour&&![360,180,90,45,30].includes(step))throw Error('Invalid rotation step.')
+ // Try each direction with its opposite, plus mixed directions per row.
+ const directions=Array.from({length:Math.max(1,180/step)},(_,i)=>i*step)
+ if(step<180)directions.push(-1)
+ if(contour){
+  if(duplex||circle||marks||bleed)throw Error('Use single-sided contour mode with zero bleed.')
+  if(opt.dots56&&margin<7)throw Error('Use 7 mm margin for corner dots.')
+  if(!Number.isFinite(opt.offset57)||opt.offset57<0||opt.offset57>20)throw Error('Use an outward offset of 0–20 mm.')
+  if(ids.length>40||count>2000)throw Error('Use up to 40 designs and 2,000 pieces for contour jobs.')
+  let vertices=0
+  for(const [i,p] of designs.entries()){
+   p.trace=trace57(src,p,opt.offset57*pt,opt)
+   vertices+=(p.trace.loops??[]).reduce((sum,a)=>sum+a.length,0)*quantities[ids[i]]
+   if(vertices>1200000)throw Error('Too many cut vertices. Increase smoothing or reduce quantities.')
+  }
+ }
+ const area=designs.reduce((a,p,i)=>a+(contour?p.trace.area:p.w*p.h)*quantities[ids[i]],0)
+ const pad=(gap+2*bleed)*pt,start=(margin+bleed)*pt
+ function pack(W,H,order,vertical,strategy,limit){
+  const width=W*pt-2*start+pad,height=H*pt-2*start+pad
+  const left=quantities.slice(),bins=[]
+  let remaining=count
+  while(remaining){
+   if(bins.length>=limit)return null
+   const free=[{x:start,y:start,w:width,h:height}],bin=[]
+   while(free.length&&remaining){
+    const r=free.pop()
+    let best
+    for(const i of order){
+     const p=pages[i]
+     if(!left[ids[i]])continue
+     for(let turn=0;turn<=(strategy?1:0);turn++){
+      const w=turn?p.h:p.w,h=turn?p.w:p.h
+      const dx=r.w-w-pad,dy=r.h-h-pad
+      if(dx< -.001||dy< -.001)continue
+      const capacity=Math.floor((r.w+1e-6)/(w+pad))*Math.floor((r.h+1e-6)/(h+pad))
+      const score=strategy===2?-Math.min(capacity,left[ids[i]]):Math.min(dx,dy)
+      if(!best||score<best.score)best={i,w,h,dx,dy,score,rot:turn*90}
+     }
+     if(best)break
+    }
+    if(!best)continue
+    const {i,w,h,dx,dy,rot}=best
+    const parent=bin.length
+    bin.push({i,w,h,rot,x:r.x,y:r.y,parent:r.parent,branch:r.branch,vertical:vertical?dx>dy:dx<=dy})
+    remaining--;left[ids[i]]--
+    const split=bin[parent].vertical
+    if(dx>pad)free.push({parent,branch:"R",x:r.x+w+pad,y:r.y,w:dx,h:split?r.h:h+pad})
+    if(dy>pad)free.push({parent,branch:"B",x:r.x,y:r.y+h+pad,w:split?w+pad:r.w,h:dy})
+   }
+   if(!bin.length)return null
+   bins.push(bin)
+  }
+  return bins
+ }
+ // Stagger equal diameters. A change of diameter starts a fresh band.
+ function roundPack(W,H,order,transpose){
+  const width=(transpose?H:W)*pt-2*start,height=(transpose?W:H)*pt-2*start
+  const bins=[]
+  let bin=[],x=0,y=0,last=0,odd=false
+  for(const i of order){
+   const d=designs[i].w,pitch=d+pad
+   if(d>width+.0001||d>height+.0001)return null
+   for(let j=0;j<quantities[ids[i]];j++){
+    if(last&&last!==d){
+     y+=last+pad;x=0;odd=false
+    }else if(x+d>width+.0001){
+     odd=!odd
+     x=odd?pitch/2:0
+     if(x+d>width+.0001){x=0;odd=false;y+=pitch}
+     else y+=pitch*Math.sqrt(3)/2
+    }
+    if(y+d>height+.0001){
+     bins.push(bin);if(bins.length>=5000)return null
+     bin=[];x=y=0;odd=false
+    }
+    bin.push({i,x:start+(transpose?y:x),y:start+(transpose?x:y),w:d,h:d,rot:0})
+    last=d;x+=pitch
+   }
+  }
+  bins.push(bin)
+  return bins
+ }
+ const results=[]
+ const roll=!!opt.roll
+ if(roll&&duplex)throw Error('Roll nesting requires single-sided artwork.')
+ for(const {name,W,H,rate} of stocks){
+  if(rate!=null&&(!Number.isFinite(rate)||rate<0))throw Error('Check material prices.')
+  if(opt.byCost&&rate==null)continue
+  if(![W,H].every(v=>Number.isFinite(v)&&v>0&&v<=5080))throw Error('Check paper dimensions (up to 5080 mm).')
+  let bins,lengths,total=Infinity
+  for(const key of (contour?[p=>p.trace.h,p=>p.trace.area]:circle?[p=>p.w,p=>-p.w]:[p=>p.w*p.h,p=>Math.max(p.w,p.h)])){
+   const order=designs.map((_,i)=>i).sort((a,b)=>key(pages[b])-key(pages[a]))
+   for(const vertical of (contour?[true]:[true,false]))for(const strategy of (contour?directions:circle?[3,0]:rotate?[1,2,0]:[0])){
+    const trial=contour?contourPack57(designs,ids,quantities,W,H,start,pad,strategy,order,cache57):strategy===3?roundPack(W,H,order,vertical):pack(W,H,order,vertical,strategy,bins&&!roll?bins.length-1:5000)
+    if(trial){
+     // Leave the same clearance at the trailing edge as at the feed edge.
+     const sizes=roll?trial.map(bin=>Math.min(H,Math.ceil((bin.reduce((max,r)=>Math.max(max,r.y+r.h),0)+start)/pt*100-.02)/100)):null
+     const used=roll?sizes.reduce((a,b)=>a+b,0):H*trial.length
+     if(used<total||used===total&&trial.length<bins.length){
+      bins=trial;lengths=sizes;total=used
+     }
+    }
+    if(!roll&&bins?.length===1)break
+   }
+   if(!roll&&bins?.length===1)break
+  }
+  if(!bins)continue
+  // Build detailed cut geometry only for selected placements, once per angle.
+  if(contour)for(const bin of bins)for(const piece of bin){
+   const {loops,turned}=designs[piece.i].trace
+   if(!loops)continue
+   const {rot,cos,sin,dx,dy}=piece
+   if(!turned.has(rot))turned.set(rot,loops.map(loop=>loop.map(([x,y])=>
+    [cos*x-sin*y-dx,sin*x+cos*y-dy])))
+   piece.loops=turned.get(rot)
+  }
+  const paper=W*total
+  const cost=rate==null?null:rate*(roll?total/1000:bins.length)
+  const sheetCount=bins.length
+  if(duplex){
+   const mirrorX=(H>=W)!==(opt.flip54==='short')
+   bins=bins.flatMap(front=>[front,front.map(r=>({...r,i:r.i+ids.length,
+    x:mirrorX?W*pt-r.x-r.w:r.x,y:mirrorX?r.y:H*pt-r.y-r.h,
+    rot:((mirrorX?0:180)-r.rot+360)%360}))])
+  }
+  results.push({name,W,H,contour,circle,roll,lengths,total,cost,pages,bins,sheetCount,duplex,sides:bins.map(b=>b.map(r=>r.i)),paper,count,usage:100*area*(circle?Math.PI/4:1)/(paper*pt*pt)})
+ }
+ if(!results.length&&opt.byCost)throw Error('Enter a price for at least one size that fits the artwork.')
+ if(!results.length)throw Error('No layout fits within 5,000 sheets. Check trim sizes, margins and paper.')
+ return results.sort((a,b)=>(opt.byCost?a.cost-b.cost:0)||a.paper-b.paper||a.bins.length-b.bins.length)
+}
+
+// Replay the packing tree on physical blocks. Each cut is measured from
+// the current block's left or top edge, retaining the original orientation.
+export function cutSteps54(plan){
+ if(plan.contour||plan.circle)throw Error("Export circular cut paths instead.")
+ const steps=[]
+ for(let sheet=0;sheet<plan.sheetCount;sheet++){
+  const bin=plan.bins[sheet*(plan.duplex?2:1)]
+  const blocks=new Map([['root',{x:0,y:0,w:plan.W*pt,h:(plan.lengths?.[sheet]??plan.H)*pt,id:'Sheet'}]])
+  let seq=0
+  bin.forEach((r,index)=>{
+   let block=blocks.get(index===0?'root':r.parent+r.branch)
+   function cut(axis,edge,keepFar,branch){
+    const size=axis==='x'?'w':'h',distance=edge-block[axis]
+    if(distance< -.001||distance>block[size]+.001)throw Error('Cut outside block')
+    if(distance<.001||block[size]-distance<.001)return
+    const id=++seq
+    const near={...block,[size]:distance,id:'N'+id}
+    const far={...block,[axis]:edge,[size]:block[size]-distance,id:'F'+id}
+    steps.push({sheet:sheet+1,id,block,axis,distance,near,far,piece:index+1,source:plan.pages[r.i].source+1})
+    if(branch)blocks.set(index+branch,far)
+    block=keepFar?far:near
+   }
+   const right=()=>cut('x',r.x+r.w,false,'R'),bottom=()=>cut('y',r.y+r.h,false,'B')
+   if(r.vertical){right();bottom()}else{bottom();right()}
+   cut('x',r.x,true);cut('y',r.y,true)
+   if(steps.length&&steps.at(-1).sheet===sheet+1&&steps.at(-1).piece===index+1)steps.at(-1).finished=block.id
+  })
+ }
+ return steps
+}
+
+// Coordinates in page points, measured from the visible top left.
+function hull57(points){
+ const sorted=points.sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+ function chain(list){
+  const out=[]
+  for(const p of list){
+   while(out.length>=2){
+    const a=out.at(-2),b=out.at(-1)
+    if((b[0]-a[0])*(p[1]-a[1])>(b[1]-a[1])*(p[0]-a[0]))break
+    out.pop()
+   }
+   out.push(p)
+  }
+  out.pop();return out
+ }
+ return chain(sorted).concat(chain(sorted.reverse()))
+}
+function trace57(src,p,offset,opt){
+ const page=src.loadPage(p.source)
+ let pix
+ try{
+  const [l,t,r,b]=page.getBounds()
+  if(Math.abs(r-l-p.w)>.01||Math.abs(b-t-p.h)>.01)throw Error('Use matching crop and trim boxes on page '+(p.source+1))
+  const s=Math.min(4,1800/Math.max(p.w,p.h))
+  pix=page.toPixmap([s,0,0,s,-l*s,-t*s],M.ColorSpace.DeviceRGB,true)
+  const w=pix.getWidth(),h=pix.getHeight(),pixels=pix.getPixels(),pts=[]
+  let clear=false
+  for(let y=0;y<h;y++){
+   let a=w,z=-1
+   for(let x=0;x<w;x++){
+    if(pixels[4*(y*w+x)+3]){a=Math.min(a,x);z=x}
+    else clear=true
+   }
+   if(z>=0)for(const x of [a,z+1])for(const v of [y,y+1])pts.push([Math.min(p.w,x/s),Math.min(p.h,v/s)])
+  }
+  if(!clear||!pts.length)throw Error('Use artwork with a transparent background on page '+(p.source+1))
+  const detail=opt.detail58?detailed58(pixels,w,h,s,p,offset,opt):null
+  let path=hull57(detail?pts.concat(detail.loops.flat()):pts)
+  if(offset&&!detail){
+   // Circumscribed regular polygon preserves minimum outward clearance.
+   const radius=offset/Math.cos(Math.PI/32)
+   path=hull57(path.flatMap(([x,y])=>Array.from({length:32},(_,k)=>[x+radius*Math.cos(k*Math.PI/16),y+radius*Math.sin(k*Math.PI/16)])))
+  }
+  const xs=path.map(q=>q[0]),ys=path.map(q=>q[1]),dx=Math.min(...xs),dy=Math.min(...ys)
+  const width=Math.max(...xs)-dx,height=Math.max(...ys)-dy
+  const area=Math.abs(path.reduce((sum,[x,y],i)=>sum+x*path[(i+1)%path.length][1]-y*path[(i+1)%path.length][0],0))/2
+  const step=opt.rotate?(opt.step59??180):360
+  const variants=[]
+  for(let rot=0;rot<360;rot+=step){
+   const cos=+Math.cos(rot*Math.PI/180).toFixed(12),sin=+Math.sin(rot*Math.PI/180).toFixed(12)
+   const turn=([x,y])=>[cos*x-sin*y,sin*x+cos*y]
+   const points=path.map(turn),xs=points.map(q=>q[0]),ys=points.map(q=>q[1])
+   const dx=Math.min(...xs),dy=Math.min(...ys)
+   const local=([x,y])=>[x-dx,y-dy]
+   variants.push({rot,cos,sin,dx,dy,w:Math.max(...xs)-dx,h:Math.max(...ys)-dy,
+    path:points.map(local)})
+  }
+  return {area:detail?.area??area,w:width,h:height,variants,loops:detail?.loops,turned:new Map()}
+ }finally{pix?.destroy();page.destroy()}
+}
+// Find the first horizontal translation separating two convex contours.
+// A separating edge normal with the full requested gap is sufficient.
+function separation57(a,b,gap){
+ let best=a.w+gap
+ for(const points of [a.path,b.path])for(let j=0;j<points.length;j++){
+  const [x,y]=points[j],[u,v]=points[(j+1)%points.length]
+  if(Math.abs(v-y)<1e-8)continue
+  const slope=(x-u)/(v-y)
+  let right=-Infinity,left=Infinity
+  for(const [px,py] of a.path)right=Math.max(right,px+slope*py)
+  for(const [px,py] of b.path)left=Math.min(left,px+slope*py)
+  best=Math.min(best,right-left+gap*Math.hypot(1,slope))
+ }
+ return best
+}
+function contourPack57(designs,ids,quantities,W,H,start,gap,direction,order,cache){
+ const bins=[],right=W*pt-start,bottom=H*pt-start
+ let bin=[],row=[],y=start,height=0
+ for(const i of order){
+  const variants=designs[i].trace.variants.filter(v=>
+   (direction<0||v.rot%180===direction)&&start+v.w<=right+.0001&&start+v.h<=bottom+.0001)
+  if(!variants.length)return null
+  function place(){
+   let best,score=Infinity
+   for(const v of variants){
+    if(y+v.h>bottom+.0001)continue
+    let x=row.at(-1)?.x??start
+    for(const a of row){
+     if(a.x+a.w+gap<=x)continue
+     const key=[a.i,a.rot,i,v.rot].join(',')
+     if(!cache.has(key))cache.set(key,separation57(a,v,gap))
+     x=Math.max(x,a.x+cache.get(key))
+    }
+    if(x+v.w>right+.0001)continue
+    const cost=(x+v.w-start)*Math.max(height,v.h)
+    if(cost<score-.00001){score=cost;best={...v,x,y,i}}
+   }
+   return best
+  }
+  for(let n=0;n<quantities[ids[i]];n++){
+   let piece=place()
+   if(!piece){
+    y+=height+gap;row=[];height=0
+    piece=place()
+    if(!piece){bins.push(bin);bin=[];y=start;piece=place()}
+   }
+   bin.push(piece);row.push(piece);height=Math.max(height,piece.h)
+  }
+ }
+ bins.push(bin);return bins
+}
+
+function polygon57(piece,height,path=piece.path){
+ return path.map(([x,y],j)=>nums([piece.x+x,height-piece.y-y])+(j?' l ':' m ')).join('')+'h '
+}
+
+// Generate a binary spot mask from the original design, independent of
+// contour simplification. Cache the vector paths once per design and ink.
+function plate60(src,p,ink){
+ const {name,offset,threshold,tint}=ink
+ if(!/^[A-Za-z][A-Za-z0-9_.-]{0,39}$/.test(name))throw Error('Use a short spot name starting with a letter, without spaces.')
+ if(!Number.isFinite(offset)||Math.abs(offset)>3||!(threshold>=1&&threshold<=100)||!(tint>=1&&tint<=100))throw Error('Use an edge adjustment from −3 to 3 mm and percentages from 1 to 100.')
+ const key=[ink.kind,offset,threshold].join(':')
+ p.masks60??=new Map()
+ if(p.masks60.has(key))return p.masks60.get(key)
+ const page=src.loadPage(p.source)
+ let pix
+ try{
+  const [l,t]=page.getBounds(),s=Math.min(6,2400/Math.max(p.w,p.h))
+  pix=page.toPixmap([s,0,0,s,-l*s,-t*s],M.ColorSpace.DeviceRGB,true)
+  const pixels=pix.getPixels(),limit=Math.ceil(255*threshold/100)
+  let visible=false
+  for(let j=3;j<pixels.length;j+=4){
+   if(pixels[j]<limit)pixels[j]=0
+   else visible=true
+  }
+  if(!visible)throw Error('No ink remains at this opacity threshold.')
+  const {loops}=detailed58(pixels,pix.getWidth(),pix.getHeight(),s,p,offset*pt,{holes58:true,smooth58:0})
+  const data=loops.map(loop=>loop.map(([x,y],j)=>nums([x,p.h-y])+(j?' l ':' m ')).join('')+'h ').join('')+'f*\n'
+  if(p.masks60.size>=4)p.masks60.clear()
+  p.masks60.set(key,data)
+  return data
+ }catch(e){throw Error(name+' · Page '+(p.source+1)+' · '+e.message)}
+ finally{pix?.destroy();page.destroy()}
+}
+function addPlates60(src,out,plan,n,H,res,inks,forms){
+ if(!plan.contour||!inks.length)throw Error('Select transparent artwork for spot output.')
+ const names=inks.map(k=>k.name.toLowerCase())
+ if(new Set(names).size!==names.length||names.some(k=>['none','all','cyan','magenta','yellow','black','cutcontour'].includes(k)))throw Error('Use distinct spot names that do not match process or cutting plates.')
+ res.ColorSpace??={}
+ res.ExtGState={OmegaOP:{Type:'ExtGState',OP:true,op:true,OPM:1}}
+ let content=''
+ for(const [k,ink] of inks.entries()){
+  const id='OmegaInk'+k
+  const alternate=ink.kind==='white'?[1,0,0,0]:[0,1,0,0]
+  res.ColorSpace[id]=['Separation',ink.name,'DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:alternate,N:1}]
+  for(const r of plan.bins[n]){
+   const page=plan.pages[r.i],ref=id+'P'+r.i
+   if(!forms.has(ref)){
+    const mask=plate60(src,page,ink),pad=3*pt
+    forms.set(ref,out.addStream(mask,{Type:'XObject',Subtype:'Form',BBox:[-pad,-pad,page.w+pad,page.h+pad],Resources:{}}))
+   }
+   res.XObject[ref]=forms.get(ref)
+   const {cos,sin,dx,dy}=r
+   const matrix=[cos,-sin,sin,cos,r.x-dx-sin*page.h,H-r.y+dy-cos*page.h]
+   const clip=(r.loops??[r.path]).map(loop=>polygon57(r,H,loop)).join('')
+   content+='q '+clip+'W* n /OmegaOP gs /'+id+' cs '+(ink.tint/100).toFixed(4)+' scn '+nums(matrix)+' cm /'+ref+' Do Q\n'
+  }
+ }
+ return content
+}
+
+// Reflect the entire finished sheet, including spot plates and registration.
+function mirror61(content,width,opt){
+ if(!opt.mirror61)return content
+ if(!opt.contour)throw Error('Mirror requires transparent artwork.')
+ return 'q -1 0 0 1 '+width.toFixed(6)+' 0 cm\n'+content+'\nQ'
+}
+
+// One folded folio per press job. Cut repeats apart before folding.
+export function offset62(src,o){
+ const {W,H,margin,gutter,bleed,marks,copies,inks,setup,limit,method,rtl}=o
+ if(![W,H].every(v=>Number.isFinite(v)&&v>0&&v<=5080)||![margin,gutter,bleed].every(v=>Number.isFinite(v)&&v>=0))throw Error('Check sheet and clearance dimensions.')
+ if(![copies,inks,setup,limit].every(Number.isSafeInteger)||copies<1||copies>1e7||inks<1||inks>16||setup<0||setup>100000||limit%4||limit<0||limit>32)throw Error('Check run size, inks and section length.')
+ if(margin<bleed+(marks?8:0)||gutter<2*bleed+(marks?9:0))throw Error('Increase margin or gap for bleed and marks.')
+ const pages=layout(src,{mode:'nest',trim:null,bleed})
+ const {w,h}=pages[0],n=pages.length
+ if(pages.some(p=>Math.abs(p.w-w)>.01||Math.abs(p.h-h)>.01))throw Error('Use matching trim sizes and page orientations for folded work.')
+ const gap=gutter*pt,cols=Math.floor(((W-2*margin)*pt+gap+.001)/(2*w+gap)),rows=Math.floor(((H-2*margin)*pt+gap+.001)/(h+gap))
+ const folios=Math.ceil(n/4),sections=limit?Math.ceil(folios/(limit/4)):1
+ const {caliper63=0,factor63=1,safe63=0,rates63=null}=o
+ if(![caliper63,factor63,safe63].every(v=>Number.isFinite(v)&&v>=0)||caliper63>2||factor63>2||safe63*pt>=w)
+  throw Error('Check thickness, creep factor and spine clearance.')
+ const peak63=(Math.ceil(folios/sections)-1)*caliper63*factor63
+ if((peak63+safe63)*pt>=w||peak63>10)throw Error('Excessive creep. Check stock or use smaller sections.')
+ if(rates63&&(!Array.isArray(rates63)||rates63.length!==3||!rates63.every(v=>Number.isFinite(v)&&v>=0&&v<=1e8)))
+  throw Error('Enter all three rates. Use zero for costs you want to exclude.')
+ if(o.scheme64)return multi64(pages,o)
+ let short63=false
+ const alternatives=['sheetwise','turn','tumble'].map(key=>{
+  const across=key==='turn'?cols-cols%2:cols,down=key==='tumble'?rows-rows%2:rows
+  if(across<=0||down<=0)return null
+  const yieldPerSheet=across*down,passes=Math.ceil(copies/yieldPerSheet)
+  const forms=folios*(key==='sheetwise'?2:1)
+  const plates=forms*inks,net=folios*passes,stock=net+forms*setup,impressions=2*net
+  const costs=rates63?[stock*rates63[0],plates*rates63[1],impressions*rates63[2]/1000]:null
+  const total=costs?Math.round(costs.reduce((a,b)=>a+b,0)*100)/100:null
+  return {key,across,down,yieldPerSheet,passes,forms,plates,net,stock,impressions,costs,total}
+ }).filter(Boolean)
+ if(rates63)alternatives.sort((a,b)=>a.total-b.total||a.stock-b.stock)
+ const run=alternatives.find(a=>a.key===method)
+ if(!run)throw Error(method==='turn'?'Work-and-turn needs two spreads across. Increase width or use sheetwise.':method==='tumble'?'Work-and-tumble needs two spreads down. Increase height or use sheetwise.':'No spread fits. Increase sheet size or swap width and height.')
+ if(run.yieldPerSheet*folios>100000)throw Error('Too many placements. Use a smaller sheet or split the job.')
+ const {across,down}=run
+ const left=(W*pt-across*(2*w+gap)+gap)/2,top=(H*pt-down*(h+gap)+gap)/2
+ const bins=[],info=[],duplex=method==='sheetwise'
+ let start=0
+ for(let sig=1;sig<=sections;sig++){
+  const size=4*(Math.floor(folios/sections)+(sig<=folios%sections?1:0))
+  for(let f=0;f<size/4;f++){
+   const creep=f*caliper63*factor63
+   const near=start+2*f,far=start+size-1-2*f
+   const front=[far,near],back=[near+1,far-1]
+   if(rtl){front.reverse();back.reverse()}
+   // Keep trim and marks fixed. Allow additional source image at the fore-edge.
+   if(creep)for(const pair of [front,back])pair.forEach((id,j)=>{
+    if(id>=n)return
+    const p=pages[id],o=src.findPage(p.source),crop=box(o,'CropBox',box(o,'MediaBox'))
+    const [a,,c]=p.matrix
+    const sign=j?1:-1
+    const index=a? (a*sign>0?2:0):(c*sign>0?3:1)
+    const extra=creep*pt,dir=index<2?-1:1
+    const available=Math.max(0,(crop[index]-p.outer[index])*dir)
+    if(available+.001<extra)short63=true
+    p.outer[index]+=dir*Math.min(extra,available)
+   })
+   for(let face=0;face<(duplex?2:1);face++){
+    const bin=[]
+    for(let row=0;row<down;row++)for(let col=0;col<across;col++){
+     const inverted=method==='tumble'&&row>=down/2
+     const reverse=!!face||inverted||(method==='turn'&&col>=across/2)
+     const pair=inverted?[...back].reverse():reverse?back:front
+     pair.forEach((id,j)=>bin.push({i:id<n?id:-1,x:left+col*(2*w+gap)+j*w,y:top+row*(h+gap),w,h,rot:inverted?180:0,shift63:(j?-1:1)*creep*pt,reverse}))
+    }
+    bins.push(bin)
+    info.push({sig,creep,first:start+1,last:Math.min(start+size,n),folio:f+1,folds:size/4,front,back,face:duplex?(face?'Back':'Front'):'Both'})
+   }
+  }
+  start+=size
+ }
+ return {offset62:true,peak63,short63,pages,W,H,duplex,bins,sides:bins.map(b=>b.map(r=>r.i)),info,run,alternatives,sections,blanks:folios*4-n,sheetCount:folios}
+}
+
+// Start with front face up. Each moving half lands on top in reverse
+// stack order. Flipping over a horizontal crease also reverses the head.
+export function fold64(size,rtl=false){
+ const steps={8:'TL',16:'RTL',32:'TRTL'}[size]
+ if(!steps)throw Error('Choose an 8, 16 or 32 page signature.')
+ const cols=size===8?2:4,rows=size/(2*cols)
+ let grid=Array.from({length:rows},(_,y)=>Array.from({length:cols},(_,x)=>[{x,y,back:false,down:false}]))
+ const names=[]
+ for(let step of steps){
+  if(rtl&&step!=='T')step=step==='R'?'L':'R'
+  names.push({T:'Top down',R:'Right to left',L:'Left to right'}[step])
+  const h=grid.length,w=grid[0].length
+  grid=Array.from({length:step==='T'?h/2:h},(_,y)=>
+   Array.from({length:step==='T'?w:w/2},(_,x)=>{
+    const a=step==='T'?h/2+y:y,b=step==='L'?w/2+x:x
+    const moving=grid[step==='T'?h-1-a:a][step==='T'?b:w-1-b]
+    return moving.slice().reverse().map(v=>({...v,back:!v.back,down:step==='T'?!v.down:v.down})).concat(grid[a][b])
+   }))
+ }
+ const front=[],back=[]
+ grid[0][0].forEach(({x,y,back:reverse,down},j)=>{
+  const sign=down?-1:1
+  front[y*cols+x]=sign*(2*j+1+Number(reverse))
+  back[y*cols+cols-1-x]=sign*(2*j+2-Number(reverse))
+ })
+ return {cols,rows,front,back,names}
+}
+
+function multi64(pages,o){
+ const {W,H,margin,gutter,bleed,copies,inks,setup,rtl,rates63}=o
+ const {w,h}=pages[0],gap=gutter*pt,n=pages.length
+ if(o.method!=='sheetwise'||o.caliper63)throw Error('Multi-fold uses sheetwise forms without creep.')
+ const alternatives=[]
+ for(const size of [8,16,32]){
+  const fold=fold64(size,rtl),width=w*fold.cols,height=h*fold.rows
+  const across=Math.floor(((W-2*margin)*pt+gap+.001)/(width+gap))
+  const down=Math.floor(((H-2*margin)*pt+gap+.001)/(height+gap))
+  if(across<1||down<1)continue
+  const yieldPerSheet=across*down,passes=Math.ceil(copies/yieldPerSheet),sections=Math.ceil(n/size)
+  const forms=2*sections,net=passes*sections,stock=net+setup*forms,plates=inks*forms,impressions=net*2
+  const costs=rates63?[stock*rates63[0],plates*rates63[1],impressions*rates63[2]/1000]:null
+  const total=costs?Math.round(costs.reduce((a,b)=>a+b,0)*100)/100:null
+  alternatives.push({key:size+'pp',size,fold,width,height,across,down,yieldPerSheet,passes,sections,forms,net,stock,plates,impressions,costs,total})
+ }
+ alternatives.sort((a,b)=>(a.total-b.total)||a.stock-b.stock||a.plates-b.plates)
+ const run=o.scheme64==='auto'?alternatives[0]:alternatives.find(r=>r.key===o.scheme64)
+ if(!run)throw Error('Signature does not fit. Try Auto, swap sheet dimensions or increase the sheet size.')
+ const {size,fold,width,height,across,down,sections}=run
+ if(run.yieldPerSheet*size*sections>200000)throw Error('Too many placements. Split this job.')
+ const left=(W*pt-across*(width+gap)+gap)/2,top=(H*pt-down*(height+gap)+gap)/2
+ const bins=[],info=[],d=bleed*pt
+ for(let k=0;k<sections;k++)for(const face of ['front','back']){
+  const bin=[]
+  for(let r=0;r<down;r++)for(let c=0;c<across;c++){
+   const X=left+c*(width+gap),Y=top+r*(height+gap)
+   fold[face].forEach((v,index)=>{
+    const id=k*size+Math.abs(v)-1,j=index%fold.cols,l=Math.floor(index/fold.cols)
+    const x=X+j*w,y=Y+l*h
+    const dl=j?0:d,dr=j===fold.cols-1?d:0,dt=l?0:d,db=l===fold.rows-1?d:0
+    bin.push({i:id<n?id:-1,x,y,w,h,rot:v<0?180:0,
+     clip64:[x-dl,H*pt-y-h-db,w+dl+dr,h+dt+db],
+     trim64:index===0?[X,H*pt-Y-height,width,height]:null})
+   })
+  }
+  bins.push(bin)
+  info.push({sig:k+1,first:k*size+1,last:Math.min(n,(k+1)*size),folio:1,folds:1,creep:0,face:face==='front'?'Front':'Back'})
+ }
+ return {offset62:true,multi64:true,peak63:0,pages,W,H,duplex:true,bins,sides:bins.map(b=>b.map(r=>r.i)),info,run,alternatives,sections,blanks:sections*size-n,sheetCount:sections}
+}
+
+// Outside wrap only. All source art stays at its original scale.
+export function cover65(src,o){
+ const {front,back,spinePage,interior,caliper,glue,measured,hinge,bleed,rtl,wrap}=o
+ if(![hinge,bleed].every(v=>Number.isFinite(v)&&v>=0))throw Error('Enter non-negative hinge and bleed dimensions.')
+ if(measured==null&&(!Number.isSafeInteger(interior)||interior<1||interior>100000||!Number.isFinite(caliper)||caliper<=0||!Number.isFinite(glue)||glue<0))throw Error('Enter final interior page count, sheet thickness and glue allowance.')
+ const spine=measured??(Math.ceil(interior/2)*caliper+glue)
+ if(!Number.isFinite(spine)||spine<=0||spine>300)throw Error('Check spine width (up to 300 mm).')
+ const ids=wrap?[front]:[front,back,...(spinePage==null?[]:[spinePage])]
+ if(ids.some(i=>!Number.isInteger(i)||i<1||i>src.countPages()))throw Error('Choose valid source page numbers.')
+ if(new Set(ids).size!==ids.length)throw Error('Choose distinct cover and spine pages.')
+ const pages=layout(src,{mode:'nest',ids:ids.map(i=>i-1),trim:null,bleed:0})
+ const s=spine*pt,d=bleed*pt,h=pages[0].h,w=wrap?(pages[0].w-s)/2:pages[0].w
+ if(w<=0||hinge*pt>=w)throw Error('Check hinge and spine against cover width.')
+ if(!wrap&&(Math.abs(pages[1].w-w)>.01||Math.abs(pages[1].h-h)>.01))throw Error('Match front and back trim sizes and orientation.')
+ if(pages[2]&&(Math.abs(pages[2].w-s)>.01||Math.abs(pages[2].h-h)>.01))throw Error('Spine artwork must match '+spine.toFixed(3)+' × '+(h/pt).toFixed(3)+' mm.')
+ const width=2*w+s+2*d,height=h+2*d
+ if(Math.max(width,height)>5080*pt)throw Error('Cover exceeds 5080 mm.')
+ const bin=[]
+ function panel(i,x,left,right){
+  const p=pages[i],page=src.findPage(p.source),crop=box(page,'CropBox',box(page,'MediaBox'))
+  const [a,,c]=p.matrix
+  // Extend only exposed edges, mapping visible directions into PDF coordinates.
+  const allowances=[-a,-c,a,c].map(v=>v===0?d:v<0?left:right)
+  p.outer=p.cut.map((v,k)=>v+(k<2?-1:1)*allowances[k])
+  if(!inside(p.outer,crop))throw Error('Page '+(p.source+1)+' needs more source bleed outside TrimBox. Reduce bleed or supply extended art.')
+  bin.push({i,x,y:d,w:p.w,h:p.h,rot:0,clip64:[x-left,0,p.w+left+right,height]})
+ }
+ if(wrap)panel(0,d,d,d)
+ else{
+  panel(rtl?0:1,d,d,0)
+  if(pages[2])panel(2,d+w,0,0)
+  panel(rtl?1:0,d+w+s,0,d)
+ }
+ return {cover65:true,pages,bins:[bin],sides:[bin.map(r=>r.i)],W:width/pt,H:height/pt,sheetCount:1,
+  spine,panel:w/pt,trim:[d,d,width-d,height-d],scores:[d+w-hinge*pt,d+w,d+w+s,d+w+s+hinge*pt],
+  blank:!wrap&&!pages[2],order:wrap?'Existing wrap':rtl?'Front · Spine · Back':'Back · Spine · Front'}
+}
+function coverGuide65(plan){
+ const [x,y,r,t]=plan.trim
+ let lines='q 0.6 w 0 1 0 0 K '+nums([x,y,r-x,t-y])+' re S\n'
+ for(const [i,a] of plan.scores.entries()){
+  if((i===0||i===3)&&plan.scores[0]===plan.scores[1])continue
+  lines+=(i===0||i===3?'1 0 0 0 K [4 3] 0 d ':'0 1 0 0 K [] 0 d ')+nums([a,y])+' m '+nums([a,t])+' l S\n'
+ }
+ return lines+'Q\n'
+}
+
+// Case dimensions in mm. Turn-ins belong inside TrimBox. Press bleed is extra.
+export function case66(src,o){
+ const {blockW,blockH,board,joint,square,turn,bleed,interior,caliper,glue,measured,front,back,spinePage,rtl,wrap,template}=o
+ if(![blockW,blockH,board,joint,square,turn,bleed].every(Number.isFinite)||
+    Math.min(blockW,blockH,board,joint)<=0||Math.min(square,bleed)<0||turn<=board||joint>=blockW+square)
+  throw Error('Check block size, board and joint. Turn-in must exceed board thickness.')
+ if(measured==null&&(!Number.isSafeInteger(interior)||interior<1||interior>100000||!(caliper>0)||!Number.isFinite(glue)||glue<0))throw Error('Enter the final interior count, paper thickness and glue allowance.')
+ const block=measured??Math.ceil(interior/2)*caliper+glue
+ if(!Number.isFinite(block)||block<=0||block>300)throw Error('Check the book block thickness.')
+ const geometry=hardcoverCaseGeometry({spineMm:block,trimWMm:blockW,trimHMm:blockH,overhangMm:square,boardMm:board,jointMm:joint,turnInMm:turn,hollowBack:o.hollow})
+ const panel=geometry.boardWMm,height=geometry.boardHMm,spine=o.strip??geometry.caseSpineMm
+ if(!Number.isFinite(spine)||spine<=0||spine>350||Math.min(panel,height)<=0)throw Error('Check the case spine and board dimensions.')
+ const start=bleed+turn,L=start+panel,R=L+joint,end=R+spine,right=end+joint
+ const W=right+panel+start,H=height+2*start
+ if(Math.max(W,H)>5080)throw Error('Case exceeds 5080 mm.')
+ const ids=template?[]:wrap?[front]:[front,back,...(spinePage==null?[]:[spinePage])]
+ if(ids.some(i=>!Number.isInteger(i)||i<1||i>src.countPages())||new Set(ids).size!==ids.length)throw Error('Choose distinct, valid artwork page numbers.')
+ const pages=template?[]:layout(src,{mode:'nest',ids:ids.map(i=>i-1),trim:null,bleed:wrap?bleed:0})
+ const bin=[]
+ function add(i,x,y,w,h){
+  const p=pages[i]
+  if(Math.abs(p.w-w*pt)>.06||Math.abs(p.h-h*pt)>.06)
+   throw Error('Page '+ids[i]+' needs a trim size of '+w.toFixed(3)+' × '+h.toFixed(3)+' mm. Check the assembly template.')
+  bin.push({i,x:x*pt,y:y*pt,w:p.w,h:p.h,rot:0})
+ }
+ if(!template){
+  if(wrap)add(0,bleed,bleed,W-2*bleed,H-2*bleed)
+  else{
+   add(rtl?0:1,start,start,panel,height)
+   add(rtl?1:0,right,start,panel,height)
+   if(pages[2])add(2,R,start,spine,height)
+  }
+ }
+ if(!template&&!wrap&&(!Array.isArray(o.fill)||o.fill.length!==4||o.fill.some(v=>!Number.isFinite(v)||v<0||v>100)))throw Error('Enter CMYK percentages between 0 and 100.')
+ return {cover65:true,case66:true,template,block,spine,panel,height,W,H,pages,bins:[bin],sides:[bin.map(r=>r.i)],sheetCount:1,
+  trim:[bleed,bleed,W-bleed,H-bleed].map(v=>v*pt),edges:[start,L,R,end,right,W-start],start,
+  fill:template||wrap?null:o.fill,order:template?'Hardcover template':wrap?'Existing case wrap':rtl?'Front · Joint · Spine · Joint · Back':'Back · Joint · Spine · Joint · Front'}
+}
+function caseGuide66(plan){
+ const [x,y,r,t]=plan.trim
+ let s='q 0.7 w 0 1 0 0 K '+nums([x,y,r-x,t-y])+' re S\n'
+ for(const j of [0,2,4]){
+  const left=plan.edges[j],width=plan.edges[j+1]-left
+  s+=(j===2?'0 1 0 0 K ':'1 0 0 0 K ')+nums([left*pt,plan.start*pt,width*pt,plan.height*pt])+' re S\n'
+ }
+ s+='[4 3] 0 d 1 0 0 0 K '
+ for(const a of plan.edges)s+=nums([a*pt,y])+' m '+nums([a*pt,t])+' l S\n'
+ for(const b of [plan.start,plan.H-plan.start])s+=nums([x,b*pt])+' m '+nums([r,b*pt])+' l S\n'
+ return s+'Q\n'
 }

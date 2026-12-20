@@ -1010,7 +1010,7 @@ click('flat28',()=>exportProof(false,true))
 click('plates',()=>exportProof(true))
 click('cmykPDF',()=>exportProof(false))
 
-import {outputSides,partnerSlot,layout,sheets,sheetCSV,cutGuides,slotOrigin,labelLayout,hitTestSlot,swapSlots} from './impose.js'
+import {case66,cover65,offset62,cutSteps54,nestStocks,outputSides,partnerSlot,layout,sheets,sheetCSV,cutGuides,slotOrigin,labelLayout,hitTestSlot,swapSlots} from './impose.js'
 let sheetJob,sideIndex=0,pageAngles38={}
 const imposeFactors={in:25.4,cm:10,mm:1}
 const imposeFieldIds=['sw','sh','iw34','ih34','margin34','space34','gapY47','bleed34','cellW','cellH','mLeft','mRight','mTop','mBottom','cellPad','gapX','gapYGrid','inset','bleed','grip33','extra33','creep33','backShiftX','backShiftY']
@@ -1353,6 +1353,16 @@ function release47(){
 let imposeOpen47=false
 function isSheetOpen47(){return imposeOpen47}
 function openSheet47(){
+ $("qty53").value=""
+ $('binding66').value='soft';$('art66').value='template'
+ $('pages65').value=$('fixed65').value=$('spine65').value=''
+ $('front65').value=1;$('back65').value=doc.countPages()
+ $('source65').value=doc.countPages()===1?'wrap':'parts' 
+ $("output60").value="art"
+ $("mirror61").checked=false
+ $("preset61").value=""
+ $("remove61").disabled=true
+ $("stock61").value=""
  collapse43()
  release47();sideIndex=0;artwork47=true
  pageAngles38={}
@@ -1374,6 +1384,7 @@ function openSheet47(){
  sheetPlan()
 }
 function closeSheet47(){
+ leaveNest53()
  if(!imposeOpen47)return
  imposeOpen47=false
  document.body.classList.remove('imposeView')
@@ -3740,6 +3751,7 @@ const advanced37=[
 ]
 for(const el of advanced37)el.classList.add('advanced37')
 function view37(simple){
+ leaveNest53()
  $('sheet').classList.toggle('easy37',simple)
  $('simple37').setAttribute('aria-pressed',String(simple))
  $('pro37').setAttribute('aria-pressed',String(!simple))
@@ -4446,3 +4458,541 @@ fileMenu49.onkeydown=e=>{
  const next={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:list.length-1}[e.key]
  if(typeof next==='number'){e.preventDefault();list[(next+list.length)%list.length].focus()}
 }
+
+let nestJob53=null,nestPage53=0,timer53
+function leaveNest53(){
+ $('coverTab65').setAttribute('aria-pressed','false')
+ $('offset62').setAttribute('aria-pressed','false')
+ clearTimeout(timer53)
+ $('sheet').classList.remove('nesting53')
+ $('nest53').hidden=true
+ $('mixed53').setAttribute('aria-pressed','false')
+ nestJob53=null
+}
+function fail53(message){
+ nestJob53=null
+ $('steps54').disabled=$('proof54').disabled=$('save53').disabled=$('csv53').disabled=$('prev53').disabled=$('next53').disabled=true
+ $('page53').textContent=''
+ $('canvas53').hidden=true
+ $('message53').textContent=message
+}
+function inkOptions60(opt){
+ const mode=opt.contour?$('output60').value:'art'
+ const inks60=[]
+ for(const kind of ['white','varnish']){
+  const active=mode===kind||mode==='both'||mode===(kind==='white'?'dtf':'uv')
+  $(kind+'60').hidden=!active
+  if(active)inks60.push({kind,name:$(kind+'Name60').value.trim(),offset:$(kind+'Edge60').valueAsNumber,
+   threshold:$(kind+'Alpha60').valueAsNumber,tint:$(kind+'Tint60').valueAsNumber})
+ }
+ $('info60').hidden=!inks60.length
+ const only60=['white','varnish'].includes(mode)
+ $('save53').textContent=only60?'Save '+mode+' plate':inks60.length?'Save spot PDF':'Save print PDF'
+ return inks60.length?{...opt,inks60,only60}:opt
+}
+function preview53(){
+ if(!nestJob53)return
+ const {plan,opt,src}=nestJob53
+ let pdf,p,pm
+ try{
+  const n=nestPage53,bin=plan.bins[n],stage=$('stage53'),cv=$('canvas53')
+  const height=plan.lengths?.[n]??plan.H
+  const scale=Math.max(.01,Math.min((stage.clientWidth-36)/plan.W,(stage.clientHeight-36)/height))
+  const s=scale*mm*Math.min(2,2500/Math.max(stage.clientWidth,stage.clientHeight))
+  pdf=openBytes(sheets(src,plan.cover65?{...opt,guide65:$('guides53').checked}:inkOptions60(opt),plan,true,[n]))
+  p=pdf.loadPage(0)
+  pm=p.toPixmap(M.Matrix.scale(s,s),M.ColorSpace.DeviceRGB,false)
+  cv.width=pm.getWidth();cv.height=pm.getHeight()
+  cv.style.width=plan.W*scale+'px';cv.style.height=height*scale+'px'
+  const g=cv.getContext('2d'),img=g.createImageData(cv.width,cv.height),data=pm.getPixels()
+  for(let i=0,j=0;i<data.length;i+=3,j+=4){img.data[j]=data[i];img.data[j+1]=data[i+1];img.data[j+2]=data[i+2];img.data[j+3]=255}
+  g.putImageData(img,0,0)
+  if(!plan.cover65&&$('guides53').checked){
+   if(opt.mirror61){g.translate(plan.W*s/mm,0);g.scale(-1,1)}
+   g.strokeStyle='#e13987';g.lineWidth=1.5
+   for(const [slot63,r] of bin.entries()){
+    if(plan.offset62){
+     g.strokeRect(r.x*s,r.y*s,r.w*s,r.h*s)
+     if(opt.safe63){
+      g.save();g.strokeStyle='#1974d9';g.setLineDash([6,4]);g.beginPath()
+      const spine=(slot63%2?r.x+opt.safe63/mm:r.x+r.w-opt.safe63/mm)*s
+      g.moveTo(spine,r.y*s);g.lineTo(spine,(r.y+r.h)*s);g.stroke();g.restore()
+     }
+     g.save();g.translate((r.x+r.w/2)*s,(r.y+r.h/2)*s);g.rotate(r.rot*Math.PI/180)
+     const size=Math.min(28,r.w*s/7,r.h*s/6)
+     g.fillStyle='#14365ae6';g.fillRect(-size*1.7,-size,size*3.4,size*2)
+     g.fillStyle='white';g.font='bold '+size+'px sans-serif';g.textAlign='center';g.fillText(r.i<0?'–':r.i+1,0,size*.35)
+     g.restore()
+    }else if(plan.contour){
+     for(const loop of r.loops??[r.path]){
+      g.beginPath()
+      for(const [x,y] of loop)g.lineTo((r.x+x)*s,(r.y+y)*s)
+      g.closePath();g.stroke()
+     }
+    }else if(plan.circle){
+     g.beginPath();g.arc((r.x+r.w/2)*s,(r.y+r.h/2)*s,r.w*s/2,0,2*Math.PI);g.stroke()
+    }else g.strokeRect(r.x*s,r.y*s,r.w*s,r.h*s)
+   }
+  }
+  cv.hidden=false
+  $('page53').textContent=(plan.roll?'Panel ':'Sheet ')+(1+Math.floor(n/(plan.duplex?2:1)))+' of '+plan.sheetCount+(plan.duplex?(n%2?' · Back':' · Front'):'')
+  $('prev53').disabled=!n;$('next53').disabled=n===plan.bins.length-1
+  $('steps54').disabled=$('proof54').disabled=$('save53').disabled=$('csv53').disabled=false
+  if(plan.cover65){
+   $('page53').textContent=plan.order
+   $('save53').textContent=plan.case66?(plan.template?'Save template PDF':'Save case PDF'):'Save cover PDF'
+   if(plan.case66){
+    $('message53').textContent='Boards '+plan.panel.toFixed(2)+' × '+plan.height.toFixed(2)+' mm · Spine '+plan.spine.toFixed(2)+' mm · Output '+plan.W.toFixed(2)+' × '+plan.H.toFixed(2)+' mm'
+    return
+   }
+   $('message53').textContent=(plan.blank?'Blank spine · ':'')+'Spine '+plan.spine.toFixed(3)+' mm · Panel '+plan.panel.toFixed(2)+' mm · Output '+plan.W.toFixed(2)+' × '+plan.H.toFixed(2)+' mm'
+   return
+  }
+  if(plan.offset62){
+   const v=plan.info[n],r=plan.run
+   $('page53').textContent='Section '+v.sig+'/'+plan.sections+' · Folio '+v.folio+'/'+v.folds+' · '+v.face
+   if(plan.multi64){
+    $('page53').textContent='Signature '+v.sig+' of '+plan.sections+' · '+v.face
+    $('message53').textContent=r.size+' pages · '+r.fold.names.join(' → ')+' · '+r.plates+' plates · '+r.stock+' sheets · '+plan.blanks+' blanks'
+    $('save53').textContent='Save press forms'
+    foldGuide64(plan,n)
+    return
+   }
+   foldGuide63(plan,n)
+   $('message53').textContent=(plan.peak63?'Shift '+v.creep.toFixed(3)+' mm · ':'')+instruction62[opt.method]+' · '+r.passes+' sheets per folio · '+r.plates+' plates · '+r.stock+' total sheets · '+plan.blanks+' blanks'
+   $('save53').textContent='Save press forms'
+   return
+  }
+  const angles=plan.contour?' · '+[...new Set(bin.map(r=>r.rot))].sort((a,b)=>a-b).map(v=>v+'°').join(', '):''
+  $('message53').textContent=(opt.mirror61?'MIRRORED · ':'')+plan.name+(plan.roll?' × '+height+' mm · '+(plan.total/1000).toFixed(3)+' m total':'')+' · '+bin.length+' here · '+plan.count+' total · '+(plan.paper/1e6).toFixed(3)+' m² · '+plan.usage.toFixed(1)+'% artwork'+angles
+ }catch(e){
+  $('canvas53').hidden=true
+  $('save53').disabled=$('proof54').disabled=true
+  $('message53').textContent=e.message
+ }finally{pm?.destroy();p?.destroy();pdf?.destroy()}
+}
+function optimise53(){
+ const src=source47
+ try{
+  const pair54=$('pair54').value,raw=$('qty53').value.trim()
+  const quantities=raw?raw.split(/[,;\n]/).map(t=>/^\d+$/.test(t.trim())?Number(t):NaN):Array(Math.floor(src.countPages()/(pair54?2:1))).fill(1)
+  const opt={mode:'nest',pair54,flip54:$('flip54').value,quantities,rotate:$('rotate53').checked,marks:$('marks53').checked}
+  for(const k of ['gap','margin','bleed'])opt[k]=$(k+'53').valueAsNumber
+  opt.circle=$('shape56').value==='circle'
+  opt.contour=$('shape56').value==='trace'
+  if(opt.contour){
+   opt.mirror61=$('mirror61').checked
+   opt.detail58=$('detail58').value==='detail'
+   opt.holes58=$('holes58').checked
+   opt.smooth58=+$('smooth58').value
+   opt.offset57=$('offset57').valueAsNumber
+   opt.step59=+$('turn57').value;opt.rotate=opt.step59!==360
+   opt.bleed=0;opt.marks=false
+  }
+  opt.dots56=(opt.contour||opt.circle)&&$('dots56').checked
+  if(opt.circle)opt.marks=false
+  opt.roll=$('media55').value==='roll'
+  opt.byCost=$('rank55').value==='cost'
+  const stocks=mediaStocks55(opt.roll).map(([name,W,H],i)=>{
+   const input=$('rate55'+Number(opt.roll)+'_'+i)
+   return {name,W,H,rate:input.value===''?null:input.valueAsNumber}
+  })
+  const locked=opt.contour&&$('stock61').value
+  const plans=nestStocks(src,opt,locked?stocks.filter((_,i)=>String(i)===locked):stocks)
+  plans.forEach((plan,i)=>{
+   const b=document.createElement('button')
+   const size=plan.roll?(plan.total/1000).toFixed(3)+' m · '+plan.sheetCount+(plan.sheetCount===1?' panel':' panels'):plan.sheetCount+(plan.sheetCount===1?' sheet':' sheets')
+   b.textContent=(i?'':opt.byCost?'Lowest cost · ':'Least area · ')+plan.name+'\n'+size+' · '+(100-plan.usage).toFixed(1)+'% waste · '+(plan.paper/1e6).toFixed(3)+' m²'+(plan.cost==null?'':'\nMaterial cost '+plan.cost.toFixed(2))
+   b.onclick=()=>{
+    for(const btn of $('results53').children)btn.setAttribute('aria-pressed',String(btn===b))
+    nestJob53={src,plan,opt:{...opt,W:plan.W,H:plan.H}}
+    nestPage53=0;preview53()
+   }
+   $('results53').append(b)
+  })
+  $('results53').firstChild.click()
+ }catch(e){fail53(e.message)}
+}
+function mediaStocks55(roll){
+ const stocks=roll?[300,600,914.4,1066.8,1270,1371.6,1524,1828.8,3200].map(w=>[w+' mm',w,$('max55').valueAsNumber]):[['A4',210,297],['A3',297,420],['11.5 × 18 in',292.1,457.2],['12 × 18 in',304.8,457.2],['SRA3',320,450],['13 × 19 in',330.2,482.6]]
+ if(roll&&$('width55').value)stocks.push(['Custom '+$('width55').value+' mm',$('width55').valueAsNumber,$('max55').valueAsNumber])
+ if(!roll&&($('width53').value||$('height53').value))stocks.push(['Custom',$('width53').valueAsNumber,$('height53').valueAsNumber])
+ return stocks
+}
+function update53(){
+ const trace=$('shape56').value==='trace',circle=trace||$('shape56').value==='circle'
+ $('production61').hidden=!trace
+ $('warn61').hidden=!$('mirror61').checked
+ $('trace57').hidden=!trace
+ $('inks60').hidden=!trace
+ inkOptions60({contour:trace})
+ $('options58').hidden=$('detail58').value!=='detail'
+ $('convex58').hidden=!$('options58').hidden
+ $('roundHint57').hidden=trace
+ $('bleed53').parentElement.hidden=trace
+ $('order55').hidden=trace
+ if(trace)$('pair54').value=''
+ $('round56').hidden=!circle
+ $('turnRow56').hidden=$('marksRow56').hidden=circle
+ $('steps54').textContent=circle?'CutContour PDF':'Cut steps CSV'
+ const roll=$('media55').value==='roll'
+ $('roll55').hidden=!roll
+ $('custom55').hidden=roll;if(roll)$('order55').hidden=true
+ if(roll)$('pair54').value=''
+ if(trace)choices61(roll)
+ $('priceTitle55').textContent=roll?'Prices per linear metre':'Prices per sheet'
+ for(const label of $('rates55').children)label.hidden=true
+ mediaStocks55(roll).forEach(([name,W,H],i)=>{
+  const id='rate55'+Number(roll)+'_'+i
+  if(!$(id)){
+   const label=document.createElement('label'),input=document.createElement('input')
+   input.id=id;input.type='number';input.min=0;input.step='any';input.placeholder='Price'
+   label.append(document.createTextNode(name),input);$('rates55').append(label)
+  }
+  const input=$(id),key=roll?String(W):W+'x'+H
+  if(input.dataset.size!==key)input.value=''
+  input.dataset.size=key;input.parentElement.firstChild.textContent=name;input.parentElement.hidden=false
+ })
+
+ const paired=!!$('pair54').value
+ $('duplex54').hidden=!paired
+ $('copies54').textContent=paired?'Copies per pair':'Copies in page order'
+ $('qtyHint53').textContent=(paired?Math.floor(doc.countPages()/2)+' pairs':doc.countPages()+' pages')+' · Separate counts with commas. Zero skips a design.'
+ clearTimeout(timer53);$('results53').replaceChildren();fail53('Comparing paper…')
+ timer53=setTimeout(optimise53,180)
+}
+$('settings53').oninput=e=>{
+ if(e.target.id==='name61')return
+ if(e.target.id==='preset61'){apply61();return}
+ if(e.target.id==='media55')$('stock61').value=''
+ if(!['qty53','rank55'].includes(e.target.id)&&!e.target.id.startsWith('rate55')){
+  $('preset61').value='';$('remove61').disabled=true
+ }
+ if($('inks60').contains(e.target)){
+  inkOptions60({contour:true})
+  if(nestJob53){
+   $('save53').disabled=$('proof54').disabled=true
+   clearTimeout(timer53);timer53=setTimeout(preview53,150)
+  }
+  return
+ }
+ if(['dots56','shape56'].includes(e.target.id)&&$('dots56').checked&&$('shape56').value!=='rect')$('margin53').value=Math.max(7,+$('margin53').value)
+ if(e.target.id==='rank55')$('priceBox55').open=e.target.value==='cost'
+ if(e.target.id==='marks53'&&e.target.checked){
+  $('margin53').value=Math.max(10,+$('margin53').value)
+  $('gap53').value=Math.max(9,+$('gap53').value)
+ }
+ update53()
+}
+function enter62(offset,cover=false){
+ const active=cover?'coverTab65':offset?'offset62':'mixed53'
+ if(!$('nest53').hidden&&$(active).getAttribute('aria-pressed')==='true')return
+ clearTimeout(timer53);nestJob53=null;nestPage53=0
+ $('settings53').hidden=offset||cover;$('settings62').hidden=!offset;$('settings65').hidden=!cover
+ $('steps54').hidden=offset||cover;$('csv53').textContent=cover?'Score positions CSV':offset?'Run ticket CSV':'Positions CSV'
+ $('proof54').hidden=false
+ $('proof54').textContent=cover?'Guide proof':offset?'Folio proof':'Proof PDF'
+ release47()
+ $('sheet').classList.add('nesting53');$('nest53').hidden=false
+ for(const id of ['simple37','pro37','mixed53','offset62','coverTab65'])$(id).setAttribute('aria-pressed',String(id===active))
+ $('qtyHint53').textContent=doc.countPages()+' pages · Separate counts with commas. Zero skips a page.'
+ try{source47=openBytes(snapshot());source47.bake(true,true);cover?update65():offset?update62():update53()}catch(e){fail53(e.message)}
+}
+click('mixed53',()=>enter62(false))
+click('offset62',()=>enter62(true))
+click('prev53',()=>{nestPage53--;preview53()})
+click('next53',()=>{nestPage53++;preview53()})
+$('guides53').onchange=preview53
+new ResizeObserver(()=>{if(!$('nest53').hidden)preview53()}).observe($('stage53'))
+click('save53',()=>{
+ const {src,opt,plan}=nestJob53
+ try{
+  if(plan.cover65)return sendFile(sheets(src,opt,plan,true),plan.case66?(plan.template?'-case-template.pdf':'-case.pdf'):'-cover.pdf')
+  const output=inkOptions60(opt)
+  const suffix=output.inks60?'-'+output.inks60.map(i=>i.kind).join('-')+(output.only60?'-plate':'-overprint'):''
+  sendFile(sheets(src,output,plan,true),plan.offset62?'-'+opt.method+'-forms.pdf':'-nested'+(opt.mirror61?'-mirrored':'')+suffix+'.pdf')
+ }catch(e){$('message53').textContent=e.message}
+})
+click('csv53',()=>{
+ const {plan,opt}=nestJob53
+ if(plan.cover65)return ticket65(plan,opt)
+ if(plan.offset62)return ticket62(plan,opt)
+ const rows=['Sheet,Side,Piece,Source page,X from left mm,Y from top mm,Width mm,Height mm,Extra clockwise degrees'+(opt.mirror61?',Then mirror horizontally':'')]
+ plan.bins.forEach((bin,n)=>bin.forEach((r,j)=>{
+  const x=opt.mirror61?plan.W/mm-r.x-r.w:r.x
+  rows.push([1+Math.floor(n/(plan.duplex?2:1)),plan.duplex&&n%2?'Back':'Front',j+1,plan.pages[r.i].source+1,
+   ...[x,r.y,r.w,r.h].map(v=>(v*mm).toFixed(4)),r.rot,...(opt.mirror61?['Yes']:[])].join(','))
+ }))
+ sendFile(rows.join('\r\n'),opt.mirror61?'-mirrored.csv':'-nested.csv')
+})
+click('proof54',()=>{
+ const {src,opt,plan}=nestJob53
+ const first=plan.duplex?nestPage53-nestPage53%2:nestPage53
+ if(plan.cover65)return sendFile(sheets(src,{...opt,guide65:true},plan,true),'-cover-guide.pdf')
+ if(plan.offset62)return sendFile(sheets(src,opt,plan,true,[first,first+(plan.duplex?1:0)]),plan.multi64?'-signature-proof.pdf':'-folio-proof.pdf')
+ try{sendFile(sheets(src,inkOptions60(opt),plan,true,plan.duplex?[first,first+1]:[first]),opt.mirror61?'-mirrored-proof.pdf':'-nested-proof.pdf')}
+ catch(e){$('message53').textContent=e.message}
+})
+click('steps54',()=>{
+ if(nestJob53.plan.circle||nestJob53.plan.contour){
+  try{sendFile(cutGuides(nestJob53.opt,nestJob53.plan),nestJob53.opt.mirror61?'-mirrored-CutContour.pdf':'-CutContour.pdf')}
+  catch(e){$('message53').textContent=e.message}
+  return
+ }
+ const rows=['Sheet,Step,Input block,Width mm,Height mm,Measure from,Distance mm,Left or top block,Right or bottom block,Finished block,Piece,Front page']
+ const dim=v=>(v*mm).toFixed(4)
+ for(const r of cutSteps54(nestJob53.plan)){
+  rows.push([r.sheet,r.id,r.block.id,dim(r.block.w),dim(r.block.h),r.axis==='x'?'Left':'Top',dim(r.distance),r.near.id,r.far.id,r.finished||'',r.piece,r.source].join(','))
+ }
+ sendFile(rows.join('\r\n'),'-cut-steps.csv')
+})
+
+// Store only production settings. Source documents, quantities and rates
+// stay out of presets. The first three entries are editable starting points.
+const fields61=['media55','width55','max55','width53','height53','stock61','mirror61',
+ 'detail58','holes58','smooth58','offset57','turn57','dots56','margin53','gap53','output60',
+ ...['white','varnish'].flatMap(k=>['Name60','Edge60','Alpha60','Tint60'].map(s=>k+s))]
+function read61(){
+ return Object.fromEntries(fields61.map(id=>[id,$(id).type==='checkbox'?$(id).checked:$(id).value]))
+}
+const defaults61=read61(),storage61='omega.production61'
+let saved61=[]
+try{
+ const data=JSON.parse(localStorage.getItem(storage61)||'[]')
+ if(Array.isArray(data))saved61=data.filter(v=>typeof v?.name==='string'&&v.fields)
+}catch{}
+function list61(){
+ const sel=$('preset61')
+ while(sel.options.length>4)sel.remove(4)
+ saved61.forEach((v,i)=>sel.add(new Option(v.name,'user'+i)))
+ sel.value='';$('remove61').disabled=true
+}
+list61()
+function choices61(roll){
+ const sel=$('stock61'),old=sel.value
+ const stocks=mediaStocks55(roll)
+ const signature=JSON.stringify(stocks)
+ if(sel.dataset.signature===signature)return
+ sel.dataset.signature=signature
+ sel.replaceChildren(new Option('Compare all sizes',''))
+ stocks.forEach(([name,W,H],i)=>sel.add(new Option(name==='Custom'?name+' '+W+' × '+H+' mm':name,String(i))))
+ sel.value=old
+ if(sel.selectedIndex<0)sel.value=''
+}
+function apply61(){
+ const id=$('preset61').value
+ const item=id.startsWith('user')?saved61[Number(id.slice(4))]:null
+ $('remove61').disabled=!item
+ if(!id)return
+ const dtf=id.startsWith('dtf')
+ const values=item?.fields??{...defaults61,media55:dtf?'roll':'sheet',
+  stock61:id==='dtf300'?'0':'1',mirror61:dtf,output60:dtf?'dtf':'both',turn57:'90',
+  detail58:'detail',margin53:'8',gap53:'3'}
+ for(const key of fields61){
+  if(key==='stock61')choices61($('media55').value==='roll')
+  if($(key).type==='checkbox')$(key).checked=values[key]===true
+  else $(key).value=values[key]??defaults61[key]
+ }
+ $('rank55').value='area'
+ $('name61').value=''
+ $('notice61').textContent=item?'Loaded locally. Check media and RIP settings.':'Starting settings only. Check printable margins and RIP spot names.'
+ update53()
+}
+function persist61(next){
+ try{localStorage.setItem(storage61,JSON.stringify(next))}
+ catch{$('notice61').textContent='Local storage unavailable. Presets unchanged.';return false}
+ saved61=next;list61();return true
+}
+click('store61',()=>{
+ const name=$('name61').value.trim()
+ if(!name||Array.from($('preset61').options).some(o=>o.text.toLowerCase()===name.toLowerCase())){
+  $('notice61').textContent='Enter a new, unique preset name.';return
+ }
+ if(!nestJob53||$('save53').disabled){$('notice61').textContent='Wait for a valid preview before saving.';return}
+ if(persist61([...saved61,{name,fields:read61()}])){
+  $('preset61').value='user'+(saved61.length-1);$('remove61').disabled=false
+  $('name61').value='';$('notice61').textContent='Saved on this computer.'
+ }
+})
+click('remove61',()=>{
+ const id=$('preset61').value
+ if(!id.startsWith('user'))return
+ if(persist61(saved61.filter((_,i)=>'user'+i!==id)))$('notice61').textContent='Preset removed. Current settings retained.'
+})
+
+const instruction62={sheetwise:'Separate forms · Turn left to right',turn:'Same form twice · Turn left to right',tumble:'Same form twice · Tumble top to bottom'}
+const grain62={height:'Grain follows the spine.',width:'Warning · Grain crosses the spine. Confirm folding with bindery.','':'Check grain along the vertical spine before printing.'}
+function update62(){
+ const scheme64=$('scheme64').value,multi=!!scheme64
+ for(const node of [$('single64'),$('limit62').parentElement,$('bind63'),$('method62').parentElement,$('guideText64')])node.hidden=multi
+ $('hint64').hidden=!multi
+ $('proof54').textContent=multi?'Signature proof':'Folio proof'
+ $('map63').classList.toggle('multi64',multi)
+ const keep=nestJob53?.plan.offset62?Math.floor(nestPage53/(nestJob53.plan.duplex?2:1)):0
+ $('map63').replaceChildren()
+ $('total63').textContent=$('title63').textContent=$('alert63').textContent=''
+ $('prev63').disabled=$('next63').disabled=true
+ clearTimeout(timer53);fail53('Planning sections…');$('compare62').replaceChildren()
+ $('grainNote62').textContent=grain62[$('grain62').value]
+ timer53=setTimeout(()=>{
+  try{
+   const opt={mode:'offset',method:$('method62').value,marks:$('marks62').checked,rtl:$('rtl62').checked,grain:$('grain62').value}
+   for(const k of ['limit','margin','gutter','bleed','W','H','copies','inks','setup'])opt[k]=$(k+'62').valueAsNumber??Number($(k+'62').value)
+   opt.scheme64=scheme64
+   if(multi)opt.method='sheetwise'
+   opt.safe63=multi?0:$('safe63').valueAsNumber
+   opt.caliper63=!multi&&$('creep63').checked?$('caliper63').valueAsNumber:0
+   opt.factor63=!multi&&$('creep63').checked?$('factor63').valueAsNumber:1
+   if(!multi&&$('creep63').checked&&!(opt.caliper63>0&&opt.factor63>0))throw Error('Enter positive thickness and factor.')
+   if($('cost63').checked)opt.rates63=['paper63','plate63','press63'].map(id=>$(id).valueAsNumber)
+   const plan=offset62(source47,opt)
+   $('alert63').textContent=plan.short63?'Creep exceeds available outer image. Check for white edges and reduced bleed.':plan.peak63?'Maximum inward shift '+plan.peak63.toFixed(3)+' mm':''
+   if(multi)$('alert63').textContent=(scheme64==='auto'?'Auto selected ':'Selected ')+plan.run.size+' pages · '+plan.sections+' signatures · '+plan.blanks+' blanks'
+   if(plan.run.costs){
+    const [paper,plates,press]=plan.run.costs.map(v=>v.toFixed(2))
+    $('total63').textContent='Paper '+paper+' · Plates '+plates+' · Press '+press+' · Total '+plan.run.total.toFixed(2)
+   }
+   nestJob53={src:source47,opt,plan};nestPage53=Math.min(keep,plan.sheetCount-1)*(plan.duplex?2:1)
+   for(const a of plan.alternatives){
+    const btn=document.createElement('button')
+    btn.textContent=(multi?a.size+' pages':Array.from($('method62').options).find(x=>x.value===a.key).text)+' · '+a.yieldPerSheet+' copies/sheet\n'+a.plates+' plates · '+a.stock+' sheets · '+a.impressions+' impressions'
+    if(a.costs)btn.textContent+='\n'+(a.total===plan.alternatives[0].total?'Lowest estimate · ':'Estimate · ')+a.total.toFixed(2)
+    btn.setAttribute('aria-pressed',String(a===plan.run))
+    btn.onclick=()=>{$(multi?'scheme64':'method62').value=a.key;update62()}
+    $('compare62').append(btn)
+   }
+   preview53()
+  }catch(e){fail53(e.message)}
+ },120)
+}
+$('settings62').oninput=update62
+click('swap62',()=>{
+ const w=$('W62'),h=$('H62');[w.value,h.value]=[h.value,w.value]
+ const g=$('grain62')
+ if(g.value)g.value=g.value==='width'?'height':'width'
+ update62()
+})
+function ticket62(plan,opt){
+ const {run}=plan
+ const rows=[['Method',opt.method],['Instruction',instruction62[opt.method]],['Binding',opt.rtl?'Right':'Left'],['Grain',grain62[opt.grain]],['Sheet mm',opt.W,opt.H],['Margin mm',opt.margin],['Gap mm',opt.gutter],['Bleed mm',opt.bleed],['Copies',opt.copies],['Copies per sheet',run.yieldPerSheet],['Blank pages',plan.blanks],['Forms',run.forms],['Inks per form',opt.inks],['Plates',run.plates],['Net sheets',run.net],['Setup sheets',run.forms*opt.setup],['Total sheets',run.stock],['Production impressions',run.impressions],['Finishing','Separate spreads and fold once. Nest folios in order from outermost to innermost. Gather sections in order.'],[],['PDF page','Section','First page','Last page','Folio','Face','Sheets per pass','Passes for this form','Inward shift mm','Pages across in rows (clockwise rotation)']]
+ rows.splice(3,0,['Caliper mm',opt.caliper63],['Creep factor',opt.factor63],['Spine guide mm',opt.safe63],['Outer edge check',plan.short63?'Inspect for reduced bleed or white edges':'OK'])
+ if(plan.multi64){
+  rows.find(row=>row[0]==='Finishing')[1]='Cut repeats apart. Front face up. '+run.fold.names.join(' then ')+'. Trim closed edges and gather in order.'
+  rows.splice(3,0,['Signature pages',run.size],['Grid columns and rows',run.fold.cols,run.fold.rows],['Signature blanks',plan.blanks])
+  rows.at(-1)[4]='Section copy'
+ }
+ if(opt.rates63)rows.splice(3,0,['Rates per sheet / plate / 1000 impressions',...opt.rates63],['Method','Paper cost','Plate cost','Press cost','Estimated total'],...plan.alternatives.map(a=>[a.key,...a.costs.map(v=>v.toFixed(2)),a.total.toFixed(2)]),[])
+ plan.info.forEach((v,n)=>rows.push([n+1,v.sig,v.first,v.last,v.folio,v.face,run.passes,plan.duplex?1:2,v.creep.toFixed(3),plan.bins[n].map(r=>(r.i<0?'blank':r.i+1)+'@'+r.rot).join(' ')]))
+ sendFile('\uFEFF'+rows.map(row=>row.join(',')).join('\r\n'),'-offset-ticket.csv')
+}
+
+function foldGuide63(plan,n){
+ const current=plan.info[n],step=plan.duplex?2:1
+ const first=n-(current.folio-1)*step-(plan.duplex?n%2:0)
+ $('title63').textContent='Section '+current.sig+' of '+plan.sections
+ $('map63').replaceChildren()
+ function jump(index){nestPage53=index;preview53()}
+ $('prev63').disabled=first===0
+ $('next63').disabled=current.sig===plan.sections
+ $('prev63').onclick=()=>jump(first-plan.info[first-step].folds*step)
+ $('next63').onclick=()=>jump(first+current.folds*step)
+ const group=plan.info.slice(first,first+current.folds*step)
+ for(let j=0;j<group.length;j+=step){
+  const v=group[j],line=document.createElement('div')
+  line.textContent=v.folio+' · '+v.creep.toFixed(3)+' mm'
+  for(const side of ['front','back']){
+   const b=document.createElement('button'),idx=first+j+(side==='back'&&plan.duplex?1:0)
+   b.textContent=(side==='front'?'F ':'B ')+v[side].map(i=>i<plan.pages.length?i+1:'–').join(' │ ')
+   b.setAttribute('aria-pressed',String(idx===n));b.onclick=()=>jump(idx)
+   line.append(b)
+  }
+  $('map63').append(line)
+ }
+}
+
+function foldGuide64(plan,n){
+ const v=plan.info[n],fold=plan.run.fold,base=2*(v.sig-1)
+ $('title63').textContent='Signature '+v.sig+' of '+plan.sections
+ $('prev63').disabled=base===0
+ $('next63').disabled=v.sig===plan.sections
+ const jump=i=>{nestPage53=i;preview53()}
+ $('prev63').onclick=()=>jump(base-2)
+ $('next63').onclick=()=>jump(base+2)
+ const guide=$('map63')
+ guide.replaceChildren()
+ const desc=document.createElement('small')
+ desc.textContent='Front up. Fold each half over the other without turning the sheet. '+fold.names.map((v,i)=>(i+1)+'. '+v).join(' → ')+'. Open the closed edges by trimming. ↓ marks inverted pages.'
+ guide.append(desc)
+ for(let f=0;f<2;f++){
+  const button=document.createElement('button')
+  button.setAttribute('aria-pressed',String(n===base+f))
+  button.textContent=f?'Back':'Front'
+  const grid=document.createElement('span')
+  grid.style.gridTemplateColumns='repeat('+fold.cols+',1fr)'
+  for(const r of plan.bins[base+f].slice(0,fold.cols*fold.rows)){
+   const cell=document.createElement('span')
+   cell.textContent=r.i<0?'–':(r.rot?'↓ ':'↑ ')+(r.i+1)
+   grid.append(cell)
+  }
+  button.append(grid);button.onclick=()=>jump(base+f);guide.append(button)
+ }
+}
+
+function update65(){
+ clearTimeout(timer53);fail53('Checking cover dimensions…')
+ const hard=$('binding66').value==='case',template=hard&&$('art66').value==='template'
+ const method=$('method65').value,wrap=$(hard?'art66':'source65').value==='wrap',fixed=method==='fixed'
+ $('source65').parentElement.hidden=hard
+ $('case66').hidden=!hard
+ $('bg66').hidden=!hard||template||wrap
+ $('strip66').parentElement.hidden=$('build66').value!=='manual'
+ $('hinge65').parentElement.hidden=hard
+ $('front65').parentElement.hidden=template
+ $('spineTitle66').textContent=hard?'2　Book block thickness':'2　Spine width'
+ $('proof54').hidden=template
+ $('proof54').textContent=hard?'Assembly proof':'Guide proof'
+ $('csv53').textContent=hard?'Board cut list CSV':'Score positions CSV'
+ $('notes66').textContent=hard?'Pink shows trim and spine strip. Cyan shows boards and folds. Check against the binder’s specifications.':'Pink marks trim and spine. Dashed blue marks hinge scores. Guides appear only on the proof.'
+ for(const id of ['back65','spine65','rtl65'])$(id).parentElement.hidden=wrap||template
+ $('frontLabel65').textContent=wrap?'Wrap page':'Front'
+ $('count65').textContent=source47.countPages()+' source pages · '+(wrap?'Check existing spine alignment with the guides.':'Use page numbers from this PDF. Leave spine empty for a white strip.')
+ if(hard)$('count65').textContent=template?'Guides only. No source artwork is printed.':wrap?'The source trim must include all four turn-ins.':'Choose board-sized pages. An empty spine uses the background colour.'
+ $('caliper65').parentElement.hidden=method!=='caliper'
+ $('paper65').hidden=method!=='gsm'
+ $('pages65').parentElement.hidden=$('glue65').parentElement.hidden=fixed
+ $('fixed65').parentElement.hidden=!fixed
+ $('width65').textContent=''
+ timer53=setTimeout(()=>{
+  try{
+   const num=k=>$(k+'65').valueAsNumber
+   const opt={mode:'cover',wrap,front:num('front'),back:num('back'),spinePage:$('spine65').value?num('spine'):null,rtl:!wrap&&$('rtl65').checked,
+    interior:num('pages'),caliper:method==='gsm'?num('gsm')*num('bulk')/1000:num('caliper'),glue:num('glue'),measured:fixed?num('fixed'):null,hinge:num('hinge'),bleed:num('bleed')}
+   if(method==='gsm'&&!(num('gsm')>0&&num('bulk')>0))throw Error('Enter positive GSM and bulk.')
+   if(!fixed&&!$('pages65').value)throw Error('Enter the final interior page count or choose a measured spine.')
+   if(hard){
+    for(const id of ['blockW','blockH','board','square','turn','joint'])opt[id]=$(id+'66').valueAsNumber
+    opt.template=template;opt.hollow=$('build66').value==='hollow'
+    opt.strip=$('build66').value==='manual'?$('strip66').valueAsNumber:null
+    opt.fill=Array.from('CMYK',k=>$(k+'66').valueAsNumber)
+   }
+   const plan=hard?case66(source47,opt):cover65(source47,opt)
+   $('width65').textContent=(fixed?'Measured':Math.ceil(opt.interior/2)+' leaves × '+opt.caliper.toFixed(4)+' mm + '+opt.glue+' mm glue')+' · '+plan.spine.toFixed(3)+' mm spine'
+   if(hard)$('width65').textContent='Block '+plan.block.toFixed(3)+' mm · Case spine '+plan.spine.toFixed(3)+' mm · Wrap trim '+(plan.W-2*opt.bleed).toFixed(2)+' × '+(plan.H-2*opt.bleed).toFixed(2)+' mm'
+   nestJob53={src:source47,opt:{...opt,W:plan.W,H:plan.H},plan}
+   nestPage53=0;preview53()
+  }catch(e){fail53(e.message)}
+ },140)
+}
+function ticket65(plan,opt){
+ if(plan.case66){
+  const rows=[['Part','Quantity','Width mm','Height mm'],['Cover board',2,plan.panel,plan.height],['Spine strip',1,plan.spine,plan.height],['Wrap trim',1,plan.W-2*opt.bleed,plan.H-2*opt.bleed],['With bleed',1,plan.W,plan.H],[],['Board thickness',opt.board],['Block thickness',plan.block],['Square',opt.square],['Turn-in',opt.turn],['Joint',opt.joint],['Bleed',opt.bleed],[],['Vertical edges','From left mm including bleed']]
+  plan.edges.forEach((v,i)=>rows.push([['Left board start','Left board end','Spine start','Spine end','Right board start','Right board end'][i],v]))
+  rows.push(['Horizontal edges','From top mm including bleed'],['Board top',plan.start],['Board bottom',plan.H-plan.start])
+  return sendFile(rows.map(row=>row.map(v=>typeof v==='number'?+v.toFixed(4):v).join(',')).join('\r\n'),'-case-cut-list.csv')
+ }
+ const rows=[['Outside cover',plan.order],['Output width mm',plan.W],['Output height mm',plan.H],['Finished panel width mm',plan.panel],['Finished height mm',plan.H-2*opt.bleed],['Spine mm',plan.spine],['Bleed mm',opt.bleed],['Hinge mm',opt.hinge],['Position','mm from left including bleed']]
+ ;['Left hinge','Left spine','Right spine','Right hinge'].forEach((name,i)=>{if(opt.hinge||i===1||i===2)rows.push([name,plan.scores[i]*mm])})
+ sendFile(rows.map(([k,v])=>k+','+(typeof v==='number'?v.toFixed(4):v)).join('\r\n'),'-cover-scores.csv')
+}
+$('settings65').oninput=update65
+click('coverTab65',()=>enter62(false,true))

@@ -1,4 +1,4 @@
-OMEGA PRESS PDF | Windows x64 | version 3.22
+OMEGA PRESS PDF | Windows x64 | version 3.36
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
@@ -507,3 +507,209 @@ according to how you reload the stack.
 In Stickers choose Different quantities per design. Enter one count per selected
 page in order, e.g. 10,25,7. Use zero to skip a page. Designs share a finished size.
 Check the crop warning and inspect edges before printing.
+
+3.23 | Imposition > Mixed sizes
+Use one PDF page per design. Combine files first if needed. This separate
+single-sided mode uses all pages at actual trim size (crop size if no trim).
+Leave quantities blank for one each or type counts like 20,15,9. Zero skips
+a page. Enter millimetres for edge margin, gap between bleeds and source
+bleed. Crop space must contain the requested bleed. Marks need 10 mm edge
+clearance and 9 mm gaps. Check machine gripper clearance separately.
+Choose a fitting sheet or add a custom size. The first result uses the least
+total paper area among layouts tried, with fewer sheets breaking ties.
+Waste includes all area outside trim. The search uses rectangular straight
+cuts and optional 90 degree rotations. It does not trace contours or guarantee
+a global optimum. Print the complete export once at actual size. The CSV
+lists trim rectangles from the top left, not machine cutting instructions.
+Limit 250 active designs, 20,000 pieces and 5,000 sheets per layout.
+
+3.24 | Mixed-size duplex and cut steps
+Mixed sizes now also supports alternating pairs or all fronts followed by backs.
+Enter one count per pair. Use matching trim sizes and orientations. Flip on
+the chosen edge. Print Proof PDF at 100% on both sides to check orientation
+and registration. The print PDF contains successive front/back pairs.
+
+Cut steps CSV uses the printed front face up. Keep original sheet orientation.
+Each sheet starts with the block named Sheet. Measure from the indicated edge
+of the input block. Label the resulting left/top part N and right/bottom part F
+with the indicated number. Finished blocks correspond to the Positions CSV.
+Discard unused scraps. An exact uncut sheet needs no steps. This is a manual
+sequence. Check clamp clearances, minimum cuts and blade tolerances separately.
+
+3.25 | Roll panels and material costs
+Imposition > Mixed sizes > Media > Roll compares standard widths and an
+optional custom width in mm. Enter the maximum length accepted by the RIP
+(up to 5080 mm). Each single-sided PDF page is one variable-length panel.
+Margin applies to both ends and sides of every panel. Pieces must fit whole.
+Print at 100%. Check RIP page sizing, feed and cutter clearance before running.
+For sheets or rolls choose Lowest material cost and enter comparable prices
+per physical sheet or per linear metre in one currency. Only priced sizes
+participate in cost ranking. Rates are session-only. The estimate excludes
+ink, finishing, minimum purchase quantities and equipment setup. Area ranking
+uses the full width times the sum of panel lengths. Results compare the
+rectangular layouts tried, with no guarantee of a global minimum.
+
+3.26 | Round sticker nesting
+In Imposition > Mixed sizes choose Round stickers. Use square trim boxes.
+The square width sets the finished diameter. Artwork outside the circle plus
+requested bleed is clipped. Inspect each design before printing. This mode
+compares staggered rows and columns with rectangular layouts. Different
+diameters can share a sheet or roll panel. Waste uses circular trim area.
+Optional black dots are 5 mm in diameter with centres 4 mm from the corners.
+Allow at least 7 mm margin. These are generic, not device-specific marks.
+Export Save print PDF and CutContour PDF. The latter contains 0.25 pt spot
+paths at trim, one page per physical sheet (front) or roll panel. Import
+at 100% with identical origin and orientation. Verify registration, spot
+name and cutter clearance on a proof. Positions CSV gives bounding squares.
+This mode does not trace irregular shapes or generate guillotine instructions.
+
+3.27 | Transparent artwork and interlocking
+Imposition > Mixed sizes > Cut shape > Transparent artwork. Use one design
+per transparent PNG or PDF page, with matching crop and trim boxes. Check
+the imported dimensions. Blank and solid pages are unsuitable. Disable
+180 degree interlocking when the print direction must stay fixed.
+The program samples visible alpha at up to 288 dpi and 1800 pixels on the
+long edge and constructs one convex outline per page. Inward curves, holes
+and gaps between disconnected elements are bridged. Faint pixels and shadows
+can expand the path. Inspect the preview and separate CutContour PDF before
+cutting. Offset adds 0–20 mm outside the sampled outline. Gap is measured
+between cut lines. There is no added printed bleed. Positions CSV describes
+the cut bounds. Area is based on the outer contour. Single-sided sheets or
+roll panels, up to 40 selected designs and 2,000 pieces. Print at 100%.
+
+3.28 | Follow artwork edges
+Choose Imposition > Mixed sizes > Transparent artwork > Follow artwork edges.
+The alpha trace follows inward curves. Enable Cut internal holes if enclosed
+transparent areas should also be cut. Detached islands may cut separately.
+Offset can close narrow channels or holes. Fine and Medium simplify the
+sampled outline within 0.05 and 0.15 mm respectively before resolving overlaps.
+Use Off for raw pixel edges. Inspect the pink paths and test on scrap first.
+Layout spacing still reserves the convex envelope of each design. The cutter
+PDF uses the detailed paths. Sampling and the 3.27 job limits still apply.
+Highly complex jobs may need fewer pieces or a cleaner alpha channel.
+The bundled clipper-lib 6.4.2 module is distributed with clipper58-LICENSE.txt.
+
+3.29 | Multi-angle nesting
+In Mixed sizes > Transparent artwork > Allowed rotations choose upright
+only, 0 and 180 degrees (default), or steps of 90, 45 or 30 degrees.
+The engine compares opposite angle pairs and mixed angles per row. It
+keeps the first layout on a tie. The panel caption lists angles used.
+For grain or directional media keep designs upright. Positions CSV reports
+clockwise rotation from the visible source page and the upper-left bounds
+of the rotated envelope. Artwork stays at actual size. Verify the matching
+CutContour PDF at 100% before cutting. The search is heuristic and reserves
+convex envelopes, even in Follow artwork edges mode.
+
+3.30 | White ink and UV varnish
+In Imposition > Mixed sizes choose Transparent artwork and select Print
+output. Artwork only is the default. Save a separate White or Varnish
+PDF, or include either or both as overprinting Separation colours with
+the artwork. Proof PDF uses the same output choice. Standalone spot PDFs
+omit registration dots. Keep page size and origin identical in your RIP.
+The cyan and magenta alternate colours identify the spots on screen.
+Use a spot-aware RIP. Map names exactly and verify the ink order there.
+A viewer or printer converting to process colour may print cyan or magenta.
+
+Masks follow artwork opacity, including opaque white pixels. Alpha is the
+minimum opacity included, with uniform tint for included pixels. Edge is
+signed in mm from -3 to +3. Negative chokes, positive spreads. White starts
+at -0.15 mm, varnish at zero. Paths stop at the selected cut boundaries.
+Masks use sampled alpha up to 432 dpi or 2400 pixels on the long edge.
+Inspect fine lines and holes and proof before production. Original layers
+and existing spot colours are not isolated for mask generation.
+
+3.31 | Production presets and DTF transfers
+In Mixed sizes choose Transparent artwork. Pick a production preset or
+select Available stock to restrict the search to your machine's media.
+DTF presets start with 300 or 600 mm rolls, artwork plus white, and
+horizontal mirroring. UV starts with A3, artwork plus white and varnish,
+and mirroring off. These are generic starting points. Check RIP spot
+names, media, clearance, print order and transfer direction with a proof.
+Mirror transfer reflects the full finished sheet or panel including the
+print, spot plates, marks, proof and cutting paths. CSV coordinates are
+measured after reflection. Apply its indicated rotation before reflection.
+Disable RIP mirroring when the PDF is already mirrored.
+Use Save machine settings to store named presets on this computer. These
+include layout, media, mirror, spot names and masks. They exclude customer
+artwork, quantities and rates. Reopening print layout resets mirroring
+and output to artwork only until a preset or output is selected again.
+
+3.32 | Imposition > Offset
+Use a PDF of equal-size single pages in reading order. This tab prepares
+single-fold folios. Cut the repeated spreads apart, fold each once down
+the vertical spine, nest from outermost to innermost, then gather sections.
+The maximum section length balances four-page folios across sections.
+Only the end of the job is padded. Optional creep settings are described in 3.33.
+Use a physical dummy to check binding, grain, flip and trim before production.
+
+Dimensions are mm. Margin applies on all sides. Include gripper clearance
+on both ends for tumble. Gap separates flat spreads. Bleed requires matching
+trim boxes with available artwork outside trim. Preview numbers do not print.
+Sheetwise uses separate front and back forms and a left-to-right turn.
+Work-and-turn uses the same form twice with a left-to-right turn.
+Work-and-tumble uses the same form twice with a top-to-bottom flip.
+Folio proof exports two pages for a single folio. For same-form methods the
+proof repeats that page. Save press forms exports each unique setup once.
+Run ticket CSV lists the printing sequence and pages in row order.
+Estimates assume the entered ink count per form, setup sheets per form
+and two production passes. They exclude running spoilage, setup impressions,
+plate replacements and blank plate removal. Check actual separations.
+
+3.33 | Offset binding, folding guide and cost comparison
+Enable Binding and creep to shift each page inward while retaining fixed
+trim marks. Measure the thickness of one sheet in mm and set the factor
+using a folded dummy. Shift = thickness x factor x nesting depth starting
+at zero on each section's outermost folio. No horizontal scaling is used.
+Extra image beyond trim is used where available. Check the outer-edge
+warning and inspect spine crossovers. The spine safety line is preview only.
+The folding guide shows front and back spreads after cutting, upright.
+Select a spread to preview its press form. A dash indicates a blank.
+Compare costs uses sheet price including setup stock, plate price, and a
+rate per thousand production impressions, prorated. Enter all three in one
+currency. Explicit zero excludes a cost. Select a method to change output.
+Estimates exclude setup labour, spoilage, finishing and taxes. The CSV
+includes rates, comparisons, and the shift applied on each press form.
+
+3.34 | Offset multi-fold signatures
+Choose Offset > Folding scheme > Auto or select 8, 16 or 32 pages.
+Auto compares complete jobs using one signature size throughout. It ranks
+by total stock then plates, or by estimated cost when rates are enabled.
+It pads the last signature with blanks. Smaller schemes may save paper.
+This workflow uses separate sheetwise fronts and backs, turned left to
+right. Cut repeated signature blocks apart first. Start front up. Follow
+the Folding guide steps without rotating the sheet between steps. Moving
+halves fold over the stationary half. Trim closed edges and gather in order.
+Blue page labels and pink boundaries are preview only. Marks trim the
+outer block. Bleed applies at the outside of each block, with neighbouring
+panels meeting at folds. There is no added milling or trim allowance between
+panels and no multi-fold creep. Plan finishing allowances in the source.
+Check the grain, turns and page order on a physical dummy before production.
+
+3.35 | Imposition > Cover
+Build the outside wrap of a perfect-bound book at original size. Supply
+front and back page numbers in one PDF. Leave the spine page empty for a
+blank strip or select a separate spine page with matching trim dimensions.
+Right-edge binding reverses front and back placement. Existing full wraps
+retain their artwork and use the estimated spine to position centred guides.
+Interior pages must include blanks and exclude covers. The estimate uses
+rounded-up leaves times measured thickness plus glue. GSM x bulk / 1000
+estimates thickness in mm. A bindery measurement overrides the calculation.
+Confirm the actual stock, compression, glue and hinge inset with your binder.
+Only request bleed where source image extends beyond the trim box. Inspect
+image coverage on the proof. The pink trim and spine and dashed blue hinge
+guides appear only in the guide proof. CSV positions include the left bleed.
+Save cover PDF produces one wrap with TrimBox and BleedBox. Reopen this
+PDF to impose multiple covers on a press sheet.
+
+3.36 | Imposition > Cover > Hardcover case
+Select Assembly template, Board pages and background, or Existing case wrap.
+Enter trimmed text block dimensions and thickness. The standard estimate
+adds two board thicknesses to the block. Hollow uses 1.5. Use a custom strip
+for a bindery measurement. Board width is block width plus square minus
+joint. Board height adds the square at both ends. Turn-ins are included in
+the wrap trim. Press bleed is additional. Confirm all sizes on a physical dummy.
+Board artwork must match board trim at actual size. The optional spine
+page must match strip width and board height. CMYK background fills joints,
+turn-ins and any blank spine. Existing artwork must include the turn-ins.
+Assembly proofs show pink trim and spine, cyan board positions and folds.
+Only the template and proof include guides. CSV edge positions include bleed.
