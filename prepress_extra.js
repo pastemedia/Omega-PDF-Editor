@@ -3,7 +3,7 @@
 // Split by Bookmark / File Size, Filtered Rotation, Tri-Fold Marks & Multi-File Gang Sheet.
 import * as M from './node_modules/mupdf/dist/mupdf.js'
 import { unzipSync, strFromU8 } from './archive/browser.js'
-import { dutchCutLayout } from './prepress.js'
+import { dutchCutLayout, variableRows74 } from './prepress.js'
 
 const PT_PER_MM = 72 / 25.4
 
@@ -129,81 +129,71 @@ export function addLayer(doc, name = 'Proof Layer') {
 // ---------------------------------------------------------------------------
 // 2. PDF File Comparison (Prepress Inspector Diff)
 // ---------------------------------------------------------------------------
-export function comparePDFs(docA, docB, dpi = 72) {
- const nA = docA.countPages(), nB = docB.countPages()
- const max = Math.max(nA, nB)
- const pages = []
- for (let i = 0; i < max; i++) {
-  if (i >= nA || i >= nB) {
-   pages.push({ page: i + 1, status: i >= nA ? 'added' : 'removed', sizeChanged: true, textChanged: true, diffPct: 100 })
-   continue
+// Both views use the same top-left aligned sampling grid. Missing page
+// regions count as changed, and space outside both pages is ignored.
+function comparePage74(docA,docB,i,dpi,highlight){
+ let a,b,pa,pb,ta,tb
+ try{
+  if(i<docA.countPages())a=docA.loadPage(i)
+  if(i<docB.countPages())b=docB.loadPage(i)
+  const bounds=p=>{
+   if(!p)return [0,0]
+   const [x,y,r,t]=p.getBounds()
+   return [r-x,t-y]
   }
-  const pA = docA.loadPage(i), pB = docB.loadPage(i)
-  let pmA, pmB, stA, stB
-  try {
-   const bA = pA.getBounds(), bB = pB.getBounds()
-   const wA = bA[2] - bA[0], hA = bA[3] - bA[1]
-   const wB = bB[2] - bB[0], hB = bB[3] - bB[1]
-   const sizeChanged = Math.abs(wA - wB) > 0.5 || Math.abs(hA - hB) > 0.5
-   stA = pA.toStructuredText(''); stB = pB.toStructuredText('')
-   const textChanged = stA.asText().trim() !== stB.asText().trim()
-   const s = Math.min(dpi / 72, Math.sqrt(450000 / Math.max(1, wA * hA)))
-   pmA = pA.toPixmap(M.Matrix.scale(s, s), M.ColorSpace.DeviceRGB, false, false)
-   pmB = pB.toPixmap(M.Matrix.scale(s, s), M.ColorSpace.DeviceRGB, false, false)
-   const rw = Math.min(pmA.getWidth(), pmB.getWidth())
-   const rh = Math.min(pmA.getHeight(), pmB.getHeight())
-   const pxA = pmA.getPixels(), pxB = pmB.getPixels()
-   let changed = 0
-   const total = Math.max(1, rw * rh)
-   for (let y = 0; y < rh; y++) {
-    for (let x = 0; x < rw; x++) {
-     const a = (y * pmA.getWidth() + x) * 3
-     const b = (y * pmB.getWidth() + x) * 3
-     if (Math.abs(pxA[a] - pxB[b]) + Math.abs(pxA[a + 1] - pxB[b + 1]) + Math.abs(pxA[a + 2] - pxB[b + 2]) > 24) changed++
-    }
+  const [wa,ha]=bounds(a),[wb,hb]=bounds(b)
+  const w=Math.max(wa,wb),h=Math.max(ha,hb)
+  const s=Math.min(dpi/72,Math.sqrt(450000/(w*h)),4096/Math.max(w,h))
+  if(!(s>0&&Number.isFinite(s)))throw Error('Invalid comparison dimensions.')
+  const render=p=>p?.toPixmap(M.Matrix.scale(s,s),M.ColorSpace.DeviceRGB,false,false)
+  pa=render(a);pb=render(b)
+  const aw=pa?.getWidth()??0,ah=pa?.getHeight()??0,bw=pb?.getWidth()??0,bh=pb?.getHeight()??0
+  const rw=Math.max(aw,bw),rh=Math.max(ah,bh)
+  const px=pa?.getPixels(),py=pb?.getPixels()
+  const diff=highlight?new Uint8Array(rw*rh*3).fill(255):null
+  let changed=0,total=0
+  for(let y=0;y<rh;y++){
+   const left=y<ah?aw:0,right=y<bh?bw:0
+   const overlap=Math.min(left,right),extent=Math.max(left,right)
+   total+=extent
+   for(let x=0;x<extent;x++){
+    const j=(y*aw+x)*3,k=(y*bw+x)*3
+    const different=x>=overlap||Math.abs(px[j]-py[k])+Math.abs(px[j+1]-py[k+1])+Math.abs(px[j+2]-py[k+2])>24
+    if(different)changed++
+    if(!diff)continue
+    const o=(y*rw+x)*3
+    if(different){diff[o]=235;diff[o+1]=35;diff[o+2]=50}
+    else diff[o]=diff[o+1]=diff[o+2]=Math.round(255-(255-Math.round((px[j]+px[j+1]+px[j+2])/3))*0.35)
    }
-   const diffPct = +((changed * 100) / total).toFixed(2)
-   pages.push({ page: i + 1, status: diffPct > 0 || sizeChanged || textChanged ? 'changed' : 'identical', sizeChanged, textChanged, diffPct })
-  } finally {
-   stA?.destroy(); stB?.destroy(); pmA?.destroy(); pmB?.destroy(); pA.destroy(); pB.destroy()
   }
+  if(diff)return {w,h,rw,rh,diff}
+  ta=a.toStructuredText('');tb=b.toStructuredText('')
+  const textChanged=ta.asText().trim()!==tb.asText().trim()
+  const sizeChanged=Math.abs(wa-wb)>0.5||Math.abs(ha-hb)>0.5
+  const diffPct=+(100*changed/Math.max(total,1)).toFixed(6)
+  return {page:i+1,status:changed||sizeChanged||textChanged?'changed':'identical',sizeChanged,textChanged,diffPct}
+ }finally{
+  ta?.destroy();tb?.destroy();pa?.destroy();pb?.destroy();a?.destroy();b?.destroy()
  }
- return { pageCountA: nA, pageCountB: nB, changedPages: pages.filter(p => p.status !== 'identical').length, pages }
 }
-
-export function diffHighlightPDF(docA, docB, dpi = 72) {
- const n = Math.min(docA.countPages(), docB.countPages())
- const out = new M.PDFDocument()
- try {
-  for (let i = 0; i < n; i++) {
-   const pA = docA.loadPage(i), pB = docB.loadPage(i)
-   let pmA, pmB
-   try {
-    const [, , w, h] = pA.getBounds()
-    const s = Math.min(dpi / 72, Math.sqrt(600000 / Math.max(1, w * h)))
-    pmA = pA.toPixmap(M.Matrix.scale(s, s), M.ColorSpace.DeviceRGB, false, false)
-    pmB = pB.toPixmap(M.Matrix.scale(s, s), M.ColorSpace.DeviceRGB, false, false)
-    const rw = Math.min(pmA.getWidth(), pmB.getWidth()), rh = Math.min(pmA.getHeight(), pmB.getHeight())
-    const pxA = pmA.getPixels(), pxB = pmB.getPixels()
-    const diff = new Uint8Array(rw * rh * 3)
-    for (let y = 0; y < rh; y++) {
-     for (let x = 0; x < rw; x++) {
-      const a = (y * pmA.getWidth() + x) * 3, b = (y * pmB.getWidth() + x) * 3, o = (y * rw + x) * 3
-      const delta = Math.abs(pxA[a] - pxB[b]) + Math.abs(pxA[a + 1] - pxB[b + 1]) + Math.abs(pxA[a + 2] - pxB[b + 2])
-      if (delta > 24) {
-       diff[o] = 235; diff[o + 1] = 35; diff[o + 2] = 50
-      } else {
-       const g = Math.round(255 - (255 - Math.round((pxA[a] + pxA[a + 1] + pxA[a + 2]) / 3)) * 0.35)
-       diff[o] = diff[o + 1] = diff[o + 2] = g
-      }
-     }
-    }
-    const im = out.addStream(diff, { Type: 'XObject', Subtype: 'Image', Width: rw, Height: rh, BitsPerComponent: 8, ColorSpace: 'DeviceRGB' })
-    out.insertPage(-1, out.addPage([0, 0, w, h], 0, { XObject: { D: im } }, `q ${w.toFixed(3)} 0 0 ${h.toFixed(3)} 0 0 cm /D Do Q\n`))
-   } finally { pmA?.destroy(); pmB?.destroy(); pA.destroy(); pB.destroy() }
+export function comparePDFs(docA,docB,dpi=72){
+ const pageCountA=docA.countPages(),pageCountB=docB.countPages(),pages=[]
+ for(let i=0;i<Math.max(pageCountA,pageCountB);i++){
+  if(i>=Math.min(pageCountA,pageCountB))pages.push({page:i+1,status:i>=pageCountA?'added':'removed',sizeChanged:true,textChanged:true,diffPct:100})
+  else pages.push(comparePage74(docA,docB,i,dpi,false))
+ }
+ return {pageCountA,pageCountB,changedPages:pages.filter(p=>p.status!=='identical').length,pages}
+}
+export function diffHighlightPDF(docA,docB,dpi=72){
+ const n=Math.max(docA.countPages(),docB.countPages()),out=new M.PDFDocument()
+ try{
+  for(let i=0;i<n;i++){
+   const {w,h,rw,rh,diff}=comparePage74(docA,docB,i,dpi,true)
+   const im=out.addStream(diff,{Type:'XObject',Subtype:'Image',Width:rw,Height:rh,BitsPerComponent:8,ColorSpace:'DeviceRGB'})
+   out.insertPage(-1,out.addPage([0,0,w,h],0,{XObject:{D:im}},`q ${w.toFixed(3)} 0 0 ${h.toFixed(3)} 0 0 cm /D Do Q\n`))
   }
   return saveBytes(out)
- } finally { out.destroy() }
+ }finally{out.destroy()}
 }
 
 // ---------------------------------------------------------------------------
@@ -238,7 +228,7 @@ export function parseXLSX(bytes) {
  }
  const sheetKey = Object.keys(files).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k)).sort()[0]
  if (!sheetKey) throw Error('No worksheet found inside .xlsx file.')
- const sheetXml = strFromU8(files[sheetKey])
+ const sheetXml = strFromU8(files[sheetKey]).replace(/<(row|c)\b([^>]*?)\/>/g,'<$1$2></$1>')
  const rows = []
  for (const rm of sheetXml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
   const row = []
@@ -256,14 +246,12 @@ export function parseXLSX(bytes) {
     val = type === 's' ? (shared[Number(raw)] ?? '') : raw
    }
    const ci = rMatch ? colRefToIndex(rMatch[1]) : row.length
+   if(ci>=16384)throw Error('Invalid worksheet column.')
    row[ci] = val
   }
   if (row.some(x => String(x || '').trim())) rows.push(row.map(x => String(x ?? '')))
  }
- if (rows.length < 2) return { headers: rows[0] || [], records: [] }
- const headers = rows[0]
- const records = rows.slice(1).map(r => Object.fromEntries(headers.map((h, k) => [h, r[k] ?? ''])))
- return { headers, records }
+ return variableRows74(rows)
 }
 
 export function xlsxToCSV(bytes) {

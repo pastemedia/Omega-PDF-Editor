@@ -31,5 +31,5 @@ with sync_playwright() as w:
  t.click('#undo');assert dims()==[(612,792),(792,612),(612,792)]
  t.fill('#cropWidth','16');t.click('#apply');print(t.inner_text('#cropNote'));assert dims()[1]==(792,612)
  t.fill('#cropWidth','5');t.fill('#cropHeight','3');t.click('#cropCenter');t.click('#apply');assert dims()[1]==(360,216)
- t.click('#pages');t.fill('#width','10');t.select_option('#resizeUnit','cm');assert t.input_value('#width')=='25.4';t.click('#resize');t.click('#done');print(dims());assert dims()[1]==(720,432)
+ t.click('#pages');t.select_option('#organize .groupPicker','organizeGroup3');t.fill('#width','10');t.select_option('#resizeUnit','cm');assert t.input_value('#width')=='25.4';t.click('#resize');t.click('#done');print(dims());assert dims()[1]==(720,432)
  print('passed')

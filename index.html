@@ -213,7 +213,10 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 </div>
 <div id=settings62 hidden>
 <strong>1　Folded sections</strong>
-<label>Folding scheme<select id=scheme64><option value="">Single fold · Nested folios</option><option value=auto>Auto · Compare multi-fold</option><option value=8pp>8 pages · 2 folds</option><option value=16pp>16 pages · 3 folds</option><option value=32pp>32 pages · 4 folds</option></select></label>
+<label>Folding scheme<select id=scheme64><option value="">Single fold · Nested folios</option><option value=auto>Auto · Compare multi-fold</option><option value=mixed>Fewest blanks · Mix signatures</option><option value=4pp>4 pages · 1 fold</option><option value=8pp>8 pages · 2 folds</option><option value=16pp>16 pages · 3 folds</option><option value=32pp>32 pages · 4 folds</option></select></label>
+<details id=bind69 hidden><summary>Perfect binding</summary>
+<div class=row53><label>Mill per leaf (mm)<input type=number min=0 step=0.1 value=0 id=mill69></label><label>Safe inset (mm)<input type=number min=0 step=0.1 value=0 id=inset69></label></div>
+<small>Use zero if the artwork already includes milling. Each spine fold gets twice the mill width. Blue shows paper removed. The dashed line marks the safe inset from the finished spine. Guides appear only in preview and proofs.</small></details>
 <small id=hint64 hidden>Sheetwise · Cut repeats apart before folding. Trim closed edges after folding. Allow for finishing in your source. No creep compensation.</small>
 <small id=single64>Actual size · Cut spreads apart, fold once, nest from outside in, then gather in order.</small>
 <label>Maximum pages per section<select id=limit62><option value=0>One booklet</option><option>4</option><option>8</option><option>12</option><option selected>16</option><option>20</option><option>24</option><option>28</option><option>32</option></select></label>
@@ -238,13 +241,30 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <strong>3　Run estimate</strong>
 <div class=row53><label>Copies<input type=number id=copies62 value=1000></label><label>Inks / form<input type=number id=inks62 value=4></label></div>
 <label>Setup sheets per form<input type=number id=setup62 value=20></label>
-<small>Assumes the same ink set throughout. Setup stock is added separately.</small>
+<label><input type=checkbox id=mixed70> Mixed colour book</label>
+<div id=col70 hidden>
+<label>CMYK pages<input id=pages70 placeholder="1, 4-9, 20 or none"></label>
+<button id=scan70>Suggest colour pages</button>
+<small id=note70>Other pages are planned as K. Check spot inks, rich black and small details in separations. Scan is approximate. No colour conversion.</small>
+<strong id=summary70></strong>
+<div class=row53><button id=cmyk70>CMYK forms</button><button id=black70>K forms</button></div>
+<small>Separate PDFs follow the ticket order. Match fronts and backs by section and folio before printing.</small>
+</div><small>Setup stock is added separately.</small>
 <details id=costPanel63><summary>Compare costs</summary>
 <label><input id=cost63 type=checkbox> Rank methods by cost</label>
 <label>Per sheet<input id=paper63 type=number min=0 step=any></label>
 <label>Per plate<input id=plate63 type=number min=0 step=any></label>
-<label>Per 1,000 impressions<input id=press63 type=number min=0 step=any></label>
+<label><span id=rateLabel71>Per 1,000 impressions</span><input id=press63 type=number min=0 step=any></label>
+<label id=kLabel71 hidden>K per 1,000 impressions<input id=black71 type=number min=0 step=any placeholder="Same as CMYK"></label>
 <small>Use one currency. Enter zero to exclude a cost. Finishing, tax and setup time are excluded.</small></details>
+<details id=stocks72><summary>Compare sheet sizes</summary>
+<small>Compare the current sheet with other press sizes in mm. Use Auto to compare folding schemes. Enable cost ranking above to enter prices.</small>
+<div id=options72></div>
+<label><input type=checkbox id=rotate72> Check both feed directions</label>
+<small>Use sizes your press accepts. Check grain and grip before printing.</small>
+<button id=check72>Compare sheets</button>
+<small role=status id=note72></small><div id=results72></div>
+<button id=csv72 hidden>Sheet comparison CSV</button></details>
 <small id=total63></small><div id=compare62></div>
 </div>
 <div id=settings53>
@@ -291,12 +311,18 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <label id=marksRow56><input id=marks53 type=checkbox> Cut and registration marks</label>
 <details id=custom55><summary>Add custom paper (mm)</summary><div class=row53><label>Width<input type=number id=width53></label><label>Height<input type=number id=height53></label></div></details>
 <strong>3　Compare media</strong>
-<label>Rank by<select id=rank55><option value=area>Least material area</option><option value=cost>Lowest material cost</option></select></label>
+<label>Rank by<select id=rank55><option value=area>Least material area</option><option value=cost>Lowest material cost</option><option id=mode67 value=press>Digital vs offset</option></select></label>
 <details id=priceBox55><summary id=priceTitle55>Prices per sheet</summary>
-<small>Use one currency. Cost ranking includes only priced sizes. Ink and finishing excluded.</small>
-<div id=rates55></div></details>
+<small>Use one currency. Only priced sizes compete. Include ink in press rates. Finishing and tax excluded.</small>
+<div id=pricing67 hidden>
+<label>Digital click per side<input type=number min=0 step=any id=click67></label>
+<label>Offset setup per form side<input type=number min=0 step=any id=setup67></label>
+<label>Offset per 1,000 impressions<input type=number min=0 step=any id=press67></label>
+<label>Extra sheets per offset layout<input type=number min=0 step=1 id=extra67 value=0></label>
+<small>Include plates in setup. Extra sheets incur paper and press charges. Choose compatible presses for each size.</small>
+</div><div id=rates55></div></details>
 <small>Waste includes margins and bleed.</small>
-<div id=results53></div>
+<button id=ticket67 hidden disabled>Job ticket PDF</button><div id=results53></div>
 </div>
 <div id=proof53>
 <div class=row53><button id=prev53 aria-label="Previous sheet">‹</button><span id=page53></span><button id=next53 aria-label="Next sheet">›</button><label><input type=checkbox checked id=guides53> Trim preview</label></div>
@@ -457,7 +483,7 @@ th{position:sticky;top:0}tr.warn{background:#fff4df}#summary{font-weight:600}
 <section class=tbCard><h3>Gang-Run Slot Balancer &amp; T-Cut</h3><div class=inlineRow><input id=tbGangQty value="500,300,150,50" placeholder="Quantities CSV"><label>Slots<input id=tbGangSlots type=number min=1 value=8 style="width:60px"></label><button id=tbCalcGang class=primary>Balance</button></div><pre id=tbGangOut style="font-size:11px;margin:4px 0 0;white-space:pre-wrap;color:var(--ink)"></pre></section>
 </div></dialog>
 <dialog id=aboutDlg style="max-width:560px"><button style="float:right" id=aboutClose>Close</button>
-<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px"><img src="omega.svg" width="52" height="52" alt=""><div><h2 style="margin:0">Omega Press PDF</h2><div id=aboutVersion style="color:var(--minor);font-size:13px">Version 3.36.0 · Offline Desktop Edition</div></div></div>
+<div style="display:flex;align-items:center;gap:14px;margin-bottom:12px"><img src="omega.svg" width="52" height="52" alt=""><div><h2 style="margin:0">Omega Press PDF</h2><div id=aboutVersion style="color:var(--minor);font-size:13px">Version 3.44.0 · Offline Desktop Edition</div></div></div>
 <p style="line-height:1.6">Free, offline PDF reader, editor, and prepress imposition studio for Windows x64. Built with Electron, MuPDF 1.28.6, Tesseract OCR (EN/HI/BN), and <strong>DocEnhanceNet</strong> (NVIDIA RTX 3060 GPU-trained, +10.65 dB PSNR).</p>
 <div id=aboutRuntime style="font-size:12px;color:var(--minor);background:var(--hover);padding:10px;border-radius:10px;margin:10px 0"></div>
 <hr><h3>Updates from GitHub</h3>

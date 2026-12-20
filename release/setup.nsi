@@ -2,16 +2,16 @@ Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
 Name "Omega Press PDF"
-OutFile "OmegaPress-3.36-Setup-x64.exe"
+OutFile "OmegaPress-3.44-Setup-x64.exe"
 InstallDir "$LOCALAPPDATA\Programs\Omega Press PDF"
 RequestExecutionLevel user
 SetCompressor zlib
 Icon "Omega\resources\app\omega.ico"
 UninstallIcon "Omega\resources\app\omega.ico"
-VIProductVersion "3.36.0.0"
+VIProductVersion "3.44.0.0"
 VIAddVersionKey "ProductName" "Omega Press PDF"
 VIAddVersionKey "FileDescription" "Omega Press PDF Installer"
-VIAddVersionKey "FileVersion" "3.36.0"
+VIAddVersionKey "FileVersion" "3.44.0"
 VIAddVersionKey "LegalCopyright" "Omega Press PDF contributors"
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
@@ -36,7 +36,7 @@ Section "Omega Press PDF (required)" App
  WriteUninstaller "$INSTDIR\Uninstall.exe"
  CreateShortcut "$SMPROGRAMS\Omega Press PDF.lnk" "$INSTDIR\OmegaPress.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "DisplayName" "Omega Press PDF"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "DisplayVersion" "3.36.0"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "DisplayVersion" "3.44.0"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "DisplayIcon" "$INSTDIR\OmegaPress.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\OmegaPressPDF" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

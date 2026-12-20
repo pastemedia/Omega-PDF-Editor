@@ -522,11 +522,30 @@ export function parseCSV(text) {
    } else field += ch
   }
  }
+ if (inQuotes) throw Error('Unclosed quoted field in CSV.')
  if (field || row.length) { row.push(field.trim()); if (row.some(Boolean)) rows.push(row) }
- if (rows.length < 2) return { headers: rows[0] || [], records: [] }
- const headers = rows[0]
- const records = rows.slice(1).map(r => Object.fromEntries(headers.map((h, k) => [h, r[k] ?? ''])))
- return { headers, records }
+ return variableRows74(rows)
+}
+
+// Preserve physical column positions across empty cells. Reject data that
+// would otherwise be silently assigned to the wrong printed field.
+export function variableRows74(rows) {
+ const columns=[],seen=new Set()
+ ;(rows[0]||[]).forEach((name,i)=>{
+  const key=name.trim()
+  if(!key)return
+  if(seen.has(key))throw Error('Duplicate field name: '+key)
+  seen.add(key)
+  columns.push([key,i])
+ })
+ const positions=new Set(columns.map(([,i])=>i))
+ const records=rows.slice(1).map(row=>{
+  row.forEach((value,i)=>{
+   if(value.trim()&&!positions.has(i))throw Error('Missing field name in column '+(i+1)+'.')
+  })
+  return Object.fromEntries(columns.map(([key,i])=>[key,row[i]??'']))
+ })
+ return {headers:columns.map(([key])=>key),records}
 }
 
 export function applyVDP(templateDoc, csvText, opt = {}) {

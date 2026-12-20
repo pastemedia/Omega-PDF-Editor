@@ -5,7 +5,7 @@ const types={jpg:'jpeg',jpeg:'jpeg',jpe:'jpeg',jfif:'jpeg',png:'png',gif:'gif',b
 export function openInput(bytes,name){
  const ext=name.split('.').pop().toLowerCase()
  if(ext==='pdf')return M.Document.openDocument(bytes,'application/pdf')
- const data=new Uint8Array(bytes),head=Array.from(data.subarray(0,4),n=>n.toString(16).padStart(2,'0')).join('')
+ const data=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes),head=Array.from(data.subarray(0,4),n=>n.toString(16).padStart(2,'0')).join('')
  const type=types[ext]
  if(!type)throw Error('Choose a PDF, JPG, PNG, TIFF, BMP or GIF.')
  if(['49492b00','4d4d002b'].includes(head))throw Error('BigTIFF is export only. Open a classic TIFF instead.')
@@ -31,7 +31,7 @@ export function openInput(bytes,name){
    }finally{device?.destroy();p.destroy()}
   }
   writer.close()
-  return M.Document.openDocument(buffer.asUint8Array().slice(),'application/pdf')
+  return M.Document.openDocument(buffer,'application/pdf')
  }finally{writer?.destroy();buffer?.destroy();source.destroy()}
 }
 

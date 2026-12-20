@@ -160,9 +160,12 @@ export function layout(src,opt){
  if(!n)throw Error('Select at least one page.')
  let missing=0
  for(let i=0;i<n;i++){
- const o=src.findPage(ids[i]),media=box(o,'MediaBox'),crop=box(o,'CropBox',media)
+ const o=src.findPage(ids[i])
+ try{
+ const media=box(o,'MediaBox'),crop=box(o,'CropBox',media)
  if(!media||!inside(crop,media))throw Error('Check page '+(ids[i]+1)+' media and crop boxes.')
- if(o.get('UserUnit').asNumber()&&o.get('UserUnit').asNumber()!==1)throw Error('Nonstandard UserUnit on page '+(i+1))
+ const unit=o.get('UserUnit').asNumber()
+ if(unit&&unit!==1)throw Error('Nonstandard UserUnit on page '+(i+1))
  const explicit=box(o,'TrimBox')
  if(!explicit)missing++
  const cut=trim===null?(explicit||crop):inset(crop,trim*pt)
@@ -177,6 +180,7 @@ export function layout(src,opt){
  const mixed=i>0&&(Math.abs(w-pages[0].w)>.05||Math.abs(h-pages[0].h)>.05)
  if(opt.mode!=="nest"&&!labels&&mixed&&!opt.scaleToFit&&!(offset%180&&Math.abs(h-pages[0].w)<=.05&&Math.abs(w-pages[0].h)<=.05))throw Error('Mixed trim sizes. Check page '+(ids[i]+1)+'.')
  pages.push({w,h,cut,outer,matrix,source:ids[i],offset,mixed})
+ }finally{o.destroy()}
  }
  if(opt.mode==="nest")return pages
  if(labels)return labelLayout(pages,opt)
@@ -502,6 +506,17 @@ export function sheets(src,opt,plan,baked=false,selected=null){
  if(opt.inks60){
   if(opt.only60){content='';res.XObject={}}
   content+=addPlates60(src,out,plan,outputIndex,H,res,opt.inks60,forms60)
+ }
+ if(plan.multi64&&opt.guide69){
+  for(const r of plan.bins[outputIndex]){
+   const y=H-r.y-r.h
+   if(r.fold69!==r.spine69){
+    content+='q 0.72 0.89 1 rg '+nums([Math.min(r.fold69,r.spine69),y,Math.abs(r.fold69-r.spine69),r.h])+' re f Q\n'
+   }
+   if(r.safe69!==r.spine69){
+    content+='q 0.04 0.35 0.8 RG 0.7 w [4 3] 0 d '+nums([r.safe69,y])+' m '+nums([r.safe69,y+r.h])+' l S Q\n'
+   }
+  }
  }
  if(plan.case66){
   if(plan.fill)content='q '+nums(plan.fill.map(v=>v/100))+' k '+nums([0,0,W,H])+' re f Q\n'+content
@@ -890,12 +905,50 @@ function mirror61(content,width,opt){
 }
 
 // One folded folio per press job. Cut repeats apart before folding.
+// Colour ranges are zero-based source indices. One colour page requires
+// process plates for the whole form, including combined turn/tumble forms.
 export function offset62(src,o){
+ const colour=o.colour70
+ const p=planOffset70(src,colour?{...o,inks:4}:o)
+ if(colour){
+  const counts=[0,0]
+  p.info.forEach((v,i)=>{
+   const c=Number(p.bins[i].some(r=>colour.has(r.i)))
+   v.ink70=c?'CMYK':'K'
+   v.index70=++counts[c]
+  })
+  if(counts[0]+4*counts[1]!==p.run.plates)throw Error('Check form plate counts.')
+  p.counts70=counts
+ }
+ return p
+}
+// A K form needs one plate. Each process form adds three more.
+// Count impressions at each section's own repeat yield before aggregation.
+function process71(o,plates,forms,passes){
+ return o.colour70?(plates-forms)/3*passes:0
+}
+function estimate71(o,stock,plates,impressions,cmyk){
+ const rates=o.rates63,k=o.colour70?impressions-cmyk:0
+ if(!rates)return {cmyk,k,costs:null,total:null}
+ const kRate=o.black71??rates[2]
+ const costs=[stock*rates[0],plates*rates[1],((impressions-k)*rates[2]+k*kRate)/1000]
+ return {cmyk,k,costs,total:Math.round(costs.reduce((a,b)=>a+b,0)*100)/100}
+}
+function planOffset70(src,o,comparison=null){
+ const count=src.countPages()
+ if(o.colour70){
+  for(const i of o.colour70)if(!Number.isInteger(i)||i<0||i>=count)throw Error('Check colour page numbers.')
+ }
+ if(o.colour70&&o.black71!=null&&(!Number.isFinite(o.black71)||o.black71<0||o.black71>1e8))
+  throw Error('Check the black press rate.')
  const {W,H,margin,gutter,bleed,marks,copies,inks,setup,limit,method,rtl}=o
  if(![W,H].every(v=>Number.isFinite(v)&&v>0&&v<=5080)||![margin,gutter,bleed].every(v=>Number.isFinite(v)&&v>=0))throw Error('Check sheet and clearance dimensions.')
  if(![copies,inks,setup,limit].every(Number.isSafeInteger)||copies<1||copies>1e7||inks<1||inks>16||setup<0||setup>100000||limit%4||limit<0||limit>32)throw Error('Check run size, inks and section length.')
  if(margin<bleed+(marks?8:0)||gutter<2*bleed+(marks?9:0))throw Error('Increase margin or gap for bleed and marks.')
- const pages=layout(src,{mode:'nest',trim:null,bleed})
+ // A comparison owns its own geometry. It returns before creep can
+ // mutate the outer boxes or any press-form placements are generated.
+ const pages=comparison?.pages??layout(src,{mode:'nest',trim:null,bleed})
+ if(comparison)comparison.pages=pages
  const {w,h}=pages[0],n=pages.length
  if(pages.some(p=>Math.abs(p.w-w)>.01||Math.abs(p.h-h)>.01))throw Error('Use matching trim sizes and page orientations for folded work.')
  const gap=gutter*pt,cols=Math.floor(((W-2*margin)*pt+gap+.001)/(2*w+gap)),rows=Math.floor(((H-2*margin)*pt+gap+.001)/(h+gap))
@@ -907,22 +960,37 @@ export function offset62(src,o){
  if((peak63+safe63)*pt>=w||peak63>10)throw Error('Excessive creep. Check stock or use smaller sections.')
  if(rates63&&(!Array.isArray(rates63)||rates63.length!==3||!rates63.every(v=>Number.isFinite(v)&&v>=0&&v<=1e8)))
   throw Error('Enter all three rates. Use zero for costs you want to exclude.')
- if(o.scheme64)return multi64(pages,o)
+ if(o.scheme64)return multi64(pages,o,!!comparison)
  let short63=false
+ let separate70=0,combined70=0
+ if(o.colour70){
+  let first=0
+  for(let sig=1;sig<=sections;sig++){
+   const size=4*(Math.floor(folios/sections)+(sig<=folios%sections?1:0))
+   for(let f=0;f<size/4;f++){
+    const a=first+2*f,b=first+size-1-2*f
+    const front=o.colour70.has(a)||o.colour70.has(b)
+    const back=o.colour70.has(a+1)||o.colour70.has(b-1)
+    separate70+=(front?4:1)+(back?4:1)
+    combined70+=front||back?4:1
+   }
+   first+=size
+  }
+ }
  const alternatives=['sheetwise','turn','tumble'].map(key=>{
   const across=key==='turn'?cols-cols%2:cols,down=key==='tumble'?rows-rows%2:rows
   if(across<=0||down<=0)return null
   const yieldPerSheet=across*down,passes=Math.ceil(copies/yieldPerSheet)
   const forms=folios*(key==='sheetwise'?2:1)
-  const plates=forms*inks,net=folios*passes,stock=net+forms*setup,impressions=2*net
-  const costs=rates63?[stock*rates63[0],plates*rates63[1],impressions*rates63[2]/1000]:null
-  const total=costs?Math.round(costs.reduce((a,b)=>a+b,0)*100)/100:null
-  return {key,across,down,yieldPerSheet,passes,forms,plates,net,stock,impressions,costs,total}
+  const plates=o.colour70?(key==='sheetwise'?separate70:combined70):forms*inks,net=folios*passes,stock=net+forms*setup,impressions=2*net
+  const cmyk=process71(o,plates,forms,passes*(key==='sheetwise'?1:2))
+  return {key,across,down,yieldPerSheet,passes,forms,plates,net,stock,impressions,...estimate71(o,stock,plates,impressions,cmyk)}
  }).filter(Boolean)
  if(rates63)alternatives.sort((a,b)=>a.total-b.total||a.stock-b.stock)
  const run=alternatives.find(a=>a.key===method)
  if(!run)throw Error(method==='turn'?'Work-and-turn needs two spreads across. Increase width or use sheetwise.':method==='tumble'?'Work-and-tumble needs two spreads down. Increase height or use sheetwise.':'No spread fits. Increase sheet size or swap width and height.')
  if(run.yieldPerSheet*folios>100000)throw Error('Too many placements. Use a smaller sheet or split the job.')
+ if(comparison)return {run,blanks:folios*4-n}
  const {across,down}=run
  const left=(W*pt-across*(2*w+gap)+gap)/2,top=(H*pt-down*(h+gap)+gap)/2
  const bins=[],info=[],duplex=method==='sheetwise'
@@ -966,9 +1034,9 @@ export function offset62(src,o){
 // Start with front face up. Each moving half lands on top in reverse
 // stack order. Flipping over a horizontal crease also reverses the head.
 export function fold64(size,rtl=false){
- const steps={8:'TL',16:'RTL',32:'TRTL'}[size]
- if(!steps)throw Error('Choose an 8, 16 or 32 page signature.')
- const cols=size===8?2:4,rows=size/(2*cols)
+ const steps={4:'L',8:'TL',16:'RTL',32:'TRTL'}[size]
+ if(!steps)throw Error('Choose a 4, 8, 16 or 32 page signature.')
+ const cols=size<=8?2:4,rows=size/(2*cols)
  let grid=Array.from({length:rows},(_,y)=>Array.from({length:cols},(_,x)=>[{x,y,back:false,down:false}]))
  const names=[]
  for(let step of steps){
@@ -991,46 +1059,96 @@ export function fold64(size,rtl=false){
  return {cols,rows,front,back,names}
 }
 
-function multi64(pages,o){
+function multi64(pages,o,summaryOnly=false){
  const {W,H,margin,gutter,bleed,copies,inks,setup,rtl,rates63}=o
  const {w,h}=pages[0],gap=gutter*pt,n=pages.length
  if(o.method!=='sheetwise'||o.caliper63)throw Error('Multi-fold uses sheetwise forms without creep.')
- const alternatives=[]
- for(const size of [8,16,32]){
-  const fold=fold64(size,rtl),width=w*fold.cols,height=h*fold.rows
+ const mill=(o.mill69??0)*pt,inset=(o.inset69??0)*pt
+ if(![mill,inset].every(v=>Number.isFinite(v)&&v>=0&&v<w))
+  throw Error('Enter non-negative milling and safe inset values smaller than the page width.')
+ const pitch=w+mill
+ const alternatives=[],types=[]
+ function plates70(type,start){
+  if(!o.colour70)return inks*2
+  return ['front','back'].reduce((sum,face)=>sum+(type.fold[face].some(v=>o.colour70.has(start+Math.abs(v)-1))?4:1),0)
+ }
+ function totals(net,sections,plates,cmyk){
+  const forms=2*sections,stock=net+setup*forms,impressions=net*2
+  return {sections,forms,net,stock,plates,impressions,...estimate71(o,stock,plates,impressions,cmyk)}
+ }
+ const rank=(a,b)=>(rates63?(a.stock-b.stock)*rates63[0]+(a.plates-b.plates)*rates63[1]+a.costs[2]-b.costs[2]:0)||a.stock-b.stock||a.plates-b.plates||a.blanks-b.blanks
+ for(const size of [32,16,8,4]){
+  const fold=fold64(size,rtl),width=pitch*fold.cols,height=h*fold.rows
   const across=Math.floor(((W-2*margin)*pt+gap+.001)/(width+gap))
   const down=Math.floor(((H-2*margin)*pt+gap+.001)/(height+gap))
   if(across<1||down<1)continue
   const yieldPerSheet=across*down,passes=Math.ceil(copies/yieldPerSheet),sections=Math.ceil(n/size)
-  const forms=2*sections,net=passes*sections,stock=net+setup*forms,plates=inks*forms,impressions=net*2
-  const costs=rates63?[stock*rates63[0],plates*rates63[1],impressions*rates63[2]/1000]:null
-  const total=costs?Math.round(costs.reduce((a,b)=>a+b,0)*100)/100:null
-  alternatives.push({key:size+'pp',size,fold,width,height,across,down,yieldPerSheet,passes,sections,forms,net,stock,plates,impressions,costs,total})
+  const type={size,fold,width,height,across,down,yieldPerSheet,passes}
+  types.push(type)
+  let plates=0
+  for(let start=0;start<n;start+=size)plates+=plates70(type,start)
+  alternatives.push({key:size+'pp',...type,...totals(passes*sections,sections,plates,process71(o,plates,sections*2,passes)),blanks:sections*size-n})
  }
- alternatives.sort((a,b)=>(a.total-b.total)||a.stock-b.stock||a.plates-b.plates)
- const run=o.scheme64==='auto'?alternatives[0]:alternatives.find(r=>r.key===o.scheme64)
- if(!run)throw Error('Signature does not fit. Try Auto, swap sheet dimensions or increase the sheet size.')
- const {size,fold,width,height,across,down,sections}=run
- if(run.yieldPerSheet*size*sections>200000)throw Error('Too many placements. Split this job.')
- const left=(W*pt-across*(width+gap)+gap)/2,top=(H*pt-down*(height+gap)+gap)/2
- const bins=[],info=[],d=bleed*pt
- for(let k=0;k<sections;k++)for(const face of ['front','back']){
-  const bin=[]
-  for(let r=0;r<down;r++)for(let c=0;c<across;c++){
-   const X=left+c*(width+gap),Y=top+r*(height+gap)
-   fold[face].forEach((v,index)=>{
-    const id=k*size+Math.abs(v)-1,j=index%fold.cols,l=Math.floor(index/fold.cols)
-    const x=X+j*w,y=Y+l*h
-    const dl=j?0:d,dr=j===fold.cols-1?d:0,dt=l?0:d,db=l===fold.rows-1?d:0
-    bin.push({i:id<n?id:-1,x,y,w,h,rot:v<0?180:0,
-     clip64:[x-dl,H*pt-y-h-db,w+dl+dr,h+dt+db],
-     trim64:index===0?[X,H*pt-Y-height,width,height]:null})
-   })
+ if(!types.length)throw Error('Signature does not fit. Swap sheet dimensions or increase the sheet size.')
+ // Each additional section has independent forms and make-ready. Keep a
+ // predecessor per four-page block, then gather larger sections first.
+ const blocks=Math.ceil(n/4),best=[{net:0,sections:0,plates:0,cmyk:0}]
+ for(let i=1;i<=blocks;i++){
+  for(const type of types){
+   const prev=best[i-type.size/4]
+   if(!prev)continue
+   const added=plates70(type,i*4-type.size)
+   const cmyk=prev.cmyk+process71(o,added,2,type.passes)
+   const option={...totals(prev.net+type.passes,prev.sections+1,prev.plates+added,cmyk),type,blanks:blocks*4-n}
+   if(!best[i]||rank(option,best[i])<0)best[i]=option
   }
-  bins.push(bin)
-  info.push({sig:k+1,first:k*size+1,last:Math.min(n,(k+1)*size),folio:1,folds:1,creep:0,face:face==='front'?'Front':'Back'})
  }
- return {offset62:true,multi64:true,peak63:0,pages,W,H,duplex:true,bins,sides:bins.map(b=>b.map(r=>r.i)),info,run,alternatives,sections,blanks:sections*size-n,sheetCount:sections}
+ const parts=[]
+ for(let i=blocks;i>0;){
+  const {type}=best[i]
+  parts.push(type)
+  i-=type.size/4
+ }
+ // Preserve the costed page boundaries when colour varies by section.
+ if(o.colour70)parts.reverse()
+ else parts.sort((a,b)=>b.size-a.size)
+ const summary=types.map(t=>[t,parts.filter(v=>v===t).length]).filter(([,count])=>count)
+ const mix=summary.length===1?alternatives.find(a=>a.size===parts[0].size):
+  {...best[blocks],key:'mixed',parts,label:summary.map(([t,count])=>count+' × '+t.size+'pp').join(' + ')}
+ if(mix.parts)alternatives.push(mix)
+ alternatives.sort(rank)
+ const run=o.scheme64==='auto'?alternatives[0]:o.scheme64==='mixed'?mix:alternatives.find(r=>r.key===o.scheme64)
+ if(!run)throw Error('Signature does not fit. Try Auto, swap sheet dimensions or increase the sheet size.')
+ const {sections}=run,sequence=run.parts||Array(sections).fill(run)
+ if(sequence.reduce((sum,t)=>sum+t.yieldPerSheet*t.size,0)>200000)throw Error('Too many placements. Split this job.')
+ if(summaryOnly)return {run,blanks:run.blanks}
+ const bins=[],info=[],d=bleed*pt
+ let start=0
+ for(const [k,section] of sequence.entries()){
+  const {size,fold,width,height,across,down}=section
+  const left=(W*pt-across*(width+gap)+gap)/2,top=(H*pt-down*(height+gap)+gap)/2
+  for(const face of ['front','back']){
+   const bin=[]
+   for(let r=0;r<down;r++)for(let c=0;c<across;c++){
+    const X=left+c*(width+gap),Y=top+r*(height+gap)
+    fold[face].forEach((v,index)=>{
+     const id=start+Math.abs(v)-1,j=index%fold.cols,l=Math.floor(index/fold.cols)
+     // Final spine folds pair columns 0/1 and 2/3 on either face.
+     const x=X+j*pitch+(j%2?mill:0),y=Y+l*h
+     const edge=j%2?x:x+w,dir=j%2?-1:1
+     const dl=j?0:d,dr=j===fold.cols-1?d:0,dt=l?0:d,db=l===fold.rows-1?d:0
+     bin.push({i:id<n?id:-1,x,y,w,h,rot:v<0?180:0,
+      spine69:edge,fold69:edge+dir*mill,safe69:edge-dir*inset,
+      clip64:[x-dl,H*pt-y-h-db,w+dl+dr,h+dt+db],
+      trim64:index===0?[X,H*pt-Y-height,width,height]:null})
+    })
+   }
+   bins.push(bin)
+   info.push({sig:k+1,section,first:start+1,last:Math.min(n,start+size),folio:1,folds:1,creep:0,face:face==='front'?'Front':'Back'})
+  }
+  start+=size
+ }
+ return {offset62:true,multi64:true,peak63:0,pages,W,H,duplex:true,bins,sides:bins.map(b=>b.map(r=>r.i)),info,run,alternatives,sections,blanks:run.blanks,sheetCount:sections}
 }
 
 // Outside wrap only. All source art stays at its original scale.
@@ -1129,4 +1247,35 @@ function caseGuide66(plan){
  for(const a of plan.edges)s+=nums([a*pt,y])+' m '+nums([a*pt,t])+' l S\n'
  for(const b of [plan.start,plan.H-plan.start])s+=nums([x,b*pt])+' m '+nums([r,b*pt])+' l S\n'
  return s+'Q\n'
+}
+
+// Keep only the run summary for each sheet, so the preview stays independent.
+export function stocks72(src,opt,extra,rotate){
+ const rows=[],seen=new Map(),comparison={}
+ const active={W:opt.W,H:opt.H,price:opt.rates63?.[0]}
+ for(const [index,sheet] of [active,...extra].entries()){
+  const {price}=sheet
+  if(![sheet.W,sheet.H].every(x=>Number.isFinite(x)&&x>0&&x<=5080))
+   throw Error('Enter a width and height in mm for each sheet.')
+  if(opt.rates63&&(!Number.isFinite(price)||price<0||price>1e8))
+   throw Error('Enter a valid price for each sheet.')
+  for(const turned of rotate?[false,true]:[false]){
+   const [W,H]=turned?[sheet.H,sheet.W]:[sheet.W,sheet.H]
+   const key=W+'x'+H
+   if(seen.has(key)){
+    if(seen.get(key)!==price)throw Error('Use one price per sheet size.')
+    continue
+   }
+   seen.set(key,price)
+   const row={W,H,index,price,turned}
+   rows.push(row)
+   try{
+    const rates63=opt.rates63?[price,...opt.rates63.slice(1)]:null
+    const {run,blanks}=planOffset70(src,{...opt,W,H,rates63,inks:opt.colour70?4:opt.inks},comparison)
+    Object.assign(row,{layout:run.label||run.key,blanks,stock:run.stock,area:W*H*run.stock/1e6,
+     plates:run.plates,cmyk:run.cmyk,k:run.k,impressions:run.impressions,total:run.total})
+   }catch(e){row.error=e.message}
+  }
+ }
+ return rows.sort((a,b)=>Number(!!a.error)-Number(!!b.error)||a.total-b.total||a.area-b.area||a.stock-b.stock)
 }

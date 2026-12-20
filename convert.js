@@ -53,10 +53,11 @@ export function packageFiles(files){
 export async function convert(d,ids,base,fmt,dpi,quality,add,notify,options){
  if(fmt==='tiff')return exportTIFF(d,ids,base,dpi,add,notify,options)
  const pages=[],out=fmt==='pdf'?new M.PDFDocument():null
+ const pageCount=d.countPages()
  let area=0
  try{
  for(const i of ids){
- notify('Page '+(i+1)+' of '+d.countPages())
+ notify('Page '+(i+1)+' of '+pageCount)
  await new Promise(r=>setTimeout(r,0))
  const p=d.loadPage(i),name=base+'-p'+String(i+1).padStart(3,'0')
  try{

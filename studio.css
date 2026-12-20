@@ -1017,3 +1017,6 @@ body.empty header #fileBtn49{display:inline-flex!important}
 #settings65 input[type=number],#settings65 select{width:100%;box-sizing:border-box;min-width:0;font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px;margin-top:4px}
 #nest53 #settings65[hidden],#settings65 [hidden]{display:none!important}
 #nest53 #proof54[hidden]{display:none!important}
+#rates55 select{grid-column:1/-1;margin-bottom:6px}#ticket67{width:100%;margin:6px 0}
+#settings62 #pages70{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit}#col70 .row53 button{flex:1}#settings62 #summary70{line-height:1.5}
+#results72 button{white-space:pre-line;width:100%;text-align:left;margin:4px 0;height:auto;line-height:1.5}#results72 button:first-child:enabled{background:#e4f1ff;color:#0754a5}

@@ -39,10 +39,13 @@ export function source(d,index){
  let s=''
  function read(o){
  if(o.isNull())return
- const b=o.readStream(),data=b.asUint8Array()
+ const b=o.readStream()
+ try{
+ const data=b.asUint8Array()
  if(s.length+data.length>8000000)throw Error('Content exceeds 8 MB.')
  for(let i=0;i<data.length;i+=8192)s+=String.fromCharCode(...data.subarray(i,i+8192))
- s+='\n';b.destroy()
+ s+='\n'
+ }finally{b.destroy()}
  }
  if(contents.isArray())for(let i=0;i<contents.length;i++)read(contents.get(i))
  else read(contents)

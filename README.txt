@@ -1,4 +1,4 @@
-OMEGA PRESS PDF | Windows x64 | version 3.36
+OMEGA PRESS PDF | Windows x64 | version 3.44
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
@@ -713,3 +713,82 @@ page must match strip width and board height. CMYK background fills joints,
 turn-ins and any blank spine. Existing artwork must include the turn-ins.
 Assembly proofs show pink trim and spine, cyan board positions and folds.
 Only the template and proof include guides. CSV edge positions include bleed.
+
+3.37 | Imposition > Mixed sizes > Rank by > Digital vs offset
+Enter paper prices for available sheets and select compatible presses.
+Use the same currency throughout. Enter zero for any excluded charge.
+Digital charges apply per printed side. Offset setup covers plates and
+make-ready per side of each distinct layout. Exact repeated layouts share
+setup. Duplex repeats require both sides to match. Extra offset sheets
+per layout incur stock and impression charges. The per-thousand rate is
+prorated. Waste includes setup sheets. Results compare the nesting layouts
+found for each stock and use the same printable margins for both presses.
+Verify gripper space and stock compatibility. Finishing and tax are excluded.
+Select an estimate and use Job ticket PDF for quantities and repeat groups.
+The imposed PDF contains net sheets only. Add setup stock at the press.
+
+3.38 | Imposition > Offset > Folding scheme > Fewest blanks
+Combine sheetwise sections of 4, 8, 16 and 32 pages at actual size.
+The planner pads the final section to a multiple of four. It compares
+plans with this minimum padding by cost when rates are enabled, then
+by sheet and plate counts. Auto also considers uniform schemes with more
+blanks. The largest sections come first. Check the fold guide separately
+for each section and follow its run ticket quantity. Repeated sections on
+one sheet must be separated before folding. Allow for finishing and verify
+grain, page order and folds with a physical dummy. No creep compensation.
+
+3.39 | Imposition > Offset > Perfect binding
+Choose a sheetwise folding scheme (4, 8, 16, 32, Auto or Fewest blanks).
+Enter the bindery's milling depth per leaf. A 3 mm mill adds a blank
+6 mm strip at each spine fold. Finished pages retain their original size.
+Leave milling at zero if it is already included in the source. The safe
+inset is measured inward from the finished spine and is a visual guide.
+Check blue milling strips and dashed safety lines in Trim preview or the
+signature proof. Production forms omit these guides. The run ticket lists
+flat, folded and finished widths. Verify a physical dummy before printing.
+
+3.40 | Imposition > Offset > Run estimate > Mixed colour book
+Enter source page numbers such as 1, 4-8, 20 or type none. Suggest colour
+pages renders a sample in CMYK at up to 144 dpi and 1500 pixels on the
+long edge. Review the list against RIP separations before production.
+Small marks, spot colours, overprints and colour profiles can affect results.
+The ink plan assumes four plates if any listed page appears on a form
+and one black plate otherwise. Turn and tumble share one form across passes.
+Mixed signature order may change to reduce cost without changing reading
+order. All methods use the same press rate per thousand impressions.
+Save press forms keeps the complete sequence. CMYK forms and K forms save
+subsets without changing artwork. Use the run ticket to pair sheet sides.
+K is a planning label. The PDF is not converted to black. Check separations.
+
+3.41 | Offset > Mixed colour book > Compare costs
+Enable cost ranking. Enter the CMYK rate per thousand impressions.
+Leave the K rate empty to reuse that rate or enter a separate price.
+Zero excludes that press charge. Prices are prorated per production
+impression. Setup stock is charged as paper. The planner counts each
+signature at its own repeat yield and charges both passes for turn
+or tumble. The run ticket lists impressions, press costs and cost per copy.
+
+3.42 | Offset > Compare sheet sizes
+Compare the active sheet and two editable alternatives in millimetres.
+Check both directions only if the press can feed both orientations.
+Current margins, setup and press rates apply throughout. Auto evaluates
+folding schemes on each sheet. Other modes retain the selected scheme.
+Rank by gross paper area or enable cost ranking and price all three sizes.
+Download the comparison CSV before selecting a result. Selecting another
+stock resets the grain direction to unknown. Verify grain and gripper space.
+
+3.43 | Performance and reliability
+Sheet comparisons now share a single geometry pass. The full layout is
+built only for the selected sheet. Switching tools clears unused layout
+results, fold navigation and the old preview canvas. Offset exports no
+longer change the nesting ink controls.
+
+3.44 | Document safety and rendering
+Prepress toolbox exports now check for pending redactions, including
+secondary PDF files. Apply redactions through Review before sharing.
+PDF comparison uses a common bounded sampling grid, includes unmatched
+pages in the visual report and preserves small detected changes. A red
+area can indicate a missing page or page region. This is a sampled visual
+comparison of page contents plus a separate text check, not a byte check.
+Process simulation works on isolated page copies. Default device-gray black
+uses the K plate. Confirm spot inks and overprint on a production RIP.

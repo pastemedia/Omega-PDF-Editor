@@ -119,8 +119,8 @@ export function simulate(d,i,canvas,knockout=false){
  if(!res.get('ColorSpace','DefaultCMYK').isNull()||!d.findPage(i).get('Group').isNull())reject()
  const channels=[]
  for(let k=0;k<4;k++){
- let st={fill:1,stroke:1,op:false,OP:false,mode:0,fillCM:false,strokeCM:false}
- const stack=[],changes=[]
+ let st={fill:k===3?1:0,stroke:k===3?1:0,op:false,OP:false,mode:0,fillCM:false,strokeCM:false}
+ const stack=[],changes=k===3?[]:[[0,0,'1 g 1 G']]
  for(const {op,args,start,end} of ops){
  const v=args.map(a=>Number(a.v))
  if(op==='q')stack.push({...st})
@@ -145,22 +145,24 @@ export function simulate(d,i,canvas,knockout=false){
  }
  }else if(!['cm','w','J','j','M','d','ri','i','m','l','c','v','y','h','re','W','W*','n','BT','ET','Tf','Td','TD','Tm','T*','TL','Tc','Tw','Tz','Ts'].includes(op))reject()
  }
- replace(d,i,s,changes)
- const buffer=d.saveToBuffer('compress'),tmp=M.Document.openDocument(buffer,'application/pdf'),p=tmp.loadPage(i)
- const [,,w,h]=p.getBounds(),z=Math.min(700/w,620/h)
- const pix=p.toPixmap(M.Matrix.scale(z,z),gray,false,false)
- canvas.width=pix.getWidth();canvas.height=pix.getHeight()
- channels.push(pix.getPixels().slice());pix.destroy();p.destroy();tmp.destroy();buffer.destroy()
+ // Isolate each replacement in a fresh one-page PDF. Never rewrite
+ // the source document or serialise the other pages just to render a plate.
+ const tmp=new M.PDFDocument()
+ let map,p,pix
+ try{
+  map=tmp.newGraftMap()
+  map.graftPage(0,d,i)
+  const unit=d.findPage(i).get('UserUnit').asNumber()
+  if(unit)tmp.findPage(0).put('UserUnit',unit)
+  replace(tmp,0,s,changes)
+  p=tmp.loadPage(0)
+  const [,,w,h]=p.getBounds(),z=Math.min(700/w,620/h)
+  pix=p.toPixmap(M.Matrix.scale(z,z),gray,false,false)
+  canvas.width=pix.getWidth();canvas.height=pix.getHeight()
+  channels.push(pix.getPixels().slice())
+ }finally{pix?.destroy();p?.destroy();map?.destroy();tmp.destroy()}
  }
- const pm=new M.Pixmap(M.ColorSpace.DeviceCMYK,[0,0,canvas.width,canvas.height],false),px=pm.getPixels()
- for(let j=0;j<px.length;j++)px[j]=255-channels[j%4][j>>2]
- const out=pm.convertToColorSpace(rgb,false),pixels=out.getPixels()
- const ctx=canvas.getContext('2d'),image=ctx.createImageData(canvas.width,canvas.height)
- for(let j=0,k=0;j<pixels.length;j+=3,k+=4){
- image.data[k]=pixels[j];image.data[k+1]=pixels[j+1];image.data[k+2]=pixels[j+2];image.data[k+3]=255
- }
- ctx.putImageData(image,0,0)
- out.destroy();pm.destroy()
+ composite(canvas,channels,[true,true,true,true])
  return channels
 }
 
