@@ -1,4 +1,6 @@
-OMEGA PRESS PDF | Windows x64 | version 3.44
+OMEGA PRESS PDF | Windows x64 | version 3.45
+
+Select Text · Use T beside Hand to select and copy page text. Ctrl+A selects the page. Esc exits. Use OCR for scans.
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.
 No installation, account, server or Internet required. Unsigned build.
 
