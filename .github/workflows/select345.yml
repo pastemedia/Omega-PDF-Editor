@@ -1,18 +1,72 @@
-name: Verify Windows base
+name: Omega Press 3.45.0
 on:
   push:
-    branches: [select-text-345]
-    paths: ['.github/workflows/select345.yml']
+    branches: [select-text-345, main]
+    paths: ['.github/workflows/select345.yml','release/select75.py','edit.js']
 permissions:
   contents: read
 jobs:
-  check:
+  build:
+    if: github.ref_name == 'select-text-345' || github.event.before == '27fb6456d3a562d9d6ada0264c6fb11295b816e0'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify source and canvas
+        run: |
+          npm ci --ignore-scripts
+          node release/tree74.mjs
+          pip install pymupdf playwright
+          playwright install chromium --only-shell
+          python -m http.server 8245 --bind 127.0.0.1 >/tmp/server.log 2>&1 &
+          python release/select75.py
+      - name: Package Windows x64
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir ../bundle
+          cp release/{setup.nsi,brand.mjs} ../bundle
+          gh release download v3.44.0 -p '*Portable*' -p '*SHA256*' -D ../bundle
+          cd ../bundle
+          sha256sum -c *SHA256* --ignore-missing
+          unzip -q *zip
+          mv Omega/OmegaPress.exe electron.exe
+          cp "$GITHUB_WORKSPACE"/{edit.js,index.html,package.json,package-lock.json,README.md,README.txt} Omega/resources/app/
+          cp "$GITHUB_WORKSPACE"/release/{brand.mjs,setup.nsi,select75.py} Omega/resources/app/release/
+          npm install --ignore-scripts resedit@2.0.3
+          node brand.mjs
+          sudo apt-get update -qq
+          sudo apt-get install -y nsis
+          makensis -V2 setup.nsi
+          7z t OmegaPress-3.45-Setup-x64.exe
+          zip -qr OmegaPress-3.45-Portable-x64.zip Omega
+          unzip -tq OmegaPress-3.45-Portable-x64.zip
+          sha256sum OmegaPress-3.45-* > OmegaPress-3.45-SHA256.txt
+          mkdir "$GITHUB_WORKSPACE/dist"
+          cp OmegaPress-3.45-* "$GITHUB_WORKSPACE/dist/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows345
+          path: dist/*
+          retention-days: 3
+  publish:
+    needs: build
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows345
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release download v3.44.0 -p '*Portable*' -p '*SHA256*'
-          sha256sum -c *SHA256* --ignore-missing
-          unzip -Z1 *zip | grep -E '(OmegaPress.exe|resources/app/package.json)$'
+          sha256sum -c *SHA256*
+          gh release create v3.45.0 --target "$GITHUB_SHA" --title "Omega Press PDF 3.45.0" --notes "Select Text is beside the Hand tool. Drag across text, double-click a word or use Ctrl+A for the page. Ctrl+C copies and Esc exits. Scans require OCR. Windows x64 builds are unsigned." --draft OmegaPress-3.45-*
+          gh release edit v3.45.0 --draft=false --latest
+          gh release view v3.45.0 --json assets,url,isDraft
