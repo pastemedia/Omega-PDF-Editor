@@ -17,7 +17,72 @@ function snapshot(){
  const b=doc.saveToBuffer('compress')
  try{return b.asUint8Array().slice()}finally{b.destroy()}
 }
-function reset(){rect=anchor=null;$('keep45').hidden=true;$('box').hidden=true}
+// Select text on the current page using Chromium's native selection.
+const select75=document.createElement('button')
+select75.id='selectText75'
+select75.textContent='T'
+select75.style.font='bold 17px Georgia'
+select75.title='Select text · drag to select · Ctrl+C to copy'
+select75.setAttribute('aria-label','Select text')
+select75.setAttribute('aria-pressed','false')
+$('handTool').after(select75)
+const layer75=document.createElement('div')
+layer75.id='textLayer75'
+layer75.style.cssText='position:absolute;inset:0;z-index:9;overflow:hidden;cursor:text;user-select:text;color:transparent'
+function stop75(){
+ layer75.remove()
+ layer75.replaceChildren()
+ select75.setAttribute('aria-pressed','false')
+ select75.classList.remove('chosen')
+}
+select75.onclick=()=>{
+ if(layer75.isConnected)return stop75()
+ if(!doc||!page)return
+ if(doc.hasPermission&&!doc.hasPermission('copy'))return status('Copying is restricted.')
+ if(page.getAnnotations().some(a=>a.getType()==='Redact'))return status('Apply pending redactions first.')
+ setHandMode(false)
+ inspector(false)
+ reset()
+ let st
+ try{
+  st=page.toStructuredText('preserve-whitespace')
+  const [x,y]=page.getBounds()
+  const ctx=document.createElement('canvas').getContext('2d')
+  let box,line,angle
+  st.walk({
+   beginLine(bounds,mode,dir){angle=Math.atan2(dir[1],dir[0]);box=bounds;line=''},
+   onChar(ch){line+=ch},
+   endLine(){
+    if(!line.trim())return
+    const [l,t,r,b]=box,vertical=Math.abs(Math.sin(angle))>.7,h=(vertical?r-l:b-t)*z
+    if(h<=0||r<=l)return
+    const span=document.createElement('div')
+    span.textContent=line
+    ctx.font=h+'px Arial'
+    const scale=(vertical?b-t:r-l)*z/Math.max(1,ctx.measureText(line).width)
+    span.style.cssText='position:absolute;white-space:pre;user-select:text;transform-origin:left top'
+    Object.assign(span.style,{left:((vertical?angle>0:Math.cos(angle)<0)?r-x:l-x)*z+'px',top:((vertical?angle<0:Math.cos(angle)<0)?b-y:t-y)*z+'px',font:ctx.font,lineHeight:h+'px',transform:'rotate('+angle+'rad) scaleX('+scale+')'})
+    layer75.append(span)
+   }
+  })
+ }catch(err){stop75();return status(err.message)}
+ finally{st?.destroy()}
+ if(!layer75.childElementCount)return status('No selectable text. Run OCR first.')
+ $('paper').append(layer75)
+ select75.classList.add('chosen')
+ select75.setAttribute('aria-pressed','true')
+ status('Drag to select text · Ctrl+C to copy · Esc to exit')
+}
+window.addEventListener('keydown',e=>{
+ if(!layer75.isConnected||document.querySelector('dialog[open]')||e.target.closest('input,textarea,select,[contenteditable]'))return
+ if(e.key==='Escape')stop75()
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  window.getSelection().selectAllChildren(layer75)
+ }
+},true)
+function reset(){stop75();rect=anchor=null;$('keep45').hidden=true;$('box').hidden=true}
 // Store exact values in PDF points. Rounded field text is only for display.
 const factors45={mm:72/25.4,cm:72/2.54,in:72}
 let unit45=Object.hasOwn(factors45,localStorage.pageUnit)?localStorage.pageUnit:'in'
@@ -1869,6 +1934,7 @@ click('appearance',()=>{
  theme(dark);localStorage.appearance=dark?'dark':'light'
 })
 function inspector(edit){
+ stop75()
  if(document.body.classList.contains("sideFold"))foldSide(false)
  if(!edit&&canvasOn42)toggle42(false)
  $('reviewPanel').hidden=true;$('reviewMode').classList.remove('chosen')
@@ -1877,6 +1943,7 @@ function inspector(edit){
 }
 click('info',()=>inspector(false));click('modify',()=>inspector(true))
 function stash(){
+ stop75()
  clearFind48(true)
  collapse43()
  if(!active)return
@@ -1898,7 +1965,7 @@ function closeTab(t){
  if(active!==t){clearPreviewCache(t.doc);t.doc.destroy();drawTabs();return}
  clearTimeout(inkTimer);stash();active=null;page?.destroy();pix?.destroy();page=pix=null;clearPreviewCache(t.doc);t.doc.destroy()
  if(tabs.length)return activate(tabs[Math.min(index,tabs.length-1)])
- history=[];redoStack=[];dirty=false;idx=0;clearFind48(true);c.width=c.height=0
+ stop75();history=[];redoStack=[];dirty=false;idx=0;clearFind48(true);c.width=c.height=0
  $('peak').textContent=$('inks').textContent=$('sizes').textContent=''
  displayed45=null;selectionDoc=null;selected44.clear();$('bar44').hidden=true
  watcher.reset();$('tabs').replaceChildren()
@@ -3203,6 +3270,7 @@ click('fitWidth',()=>{
  render()
 })
 function setHandMode(on){
+ if(on)stop75()
  if(on&&canvasOn42)toggle42(false)
  handMode=on
  document.body.classList.toggle('handMode',on)
