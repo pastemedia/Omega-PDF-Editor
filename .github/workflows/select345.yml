@@ -45,37 +45,7 @@ jobs:
           root=Path('Omega')
           with open('manifest.nsh','w',encoding='utf-8-sig') as f:
               for p in sorted(root.rglob('*'),key=lambda p:len(p.parts),reverse=True):
-                  name=str(p.relative_to(root)).replace('/','\\').replace(' -V2 setup.nsi
-          7z t OmegaPress-3.45-Setup-x64.exe
-          zip -qr OmegaPress-3.45-Portable-x64.zip Omega
-          unzip -tq OmegaPress-3.45-Portable-x64.zip
-          sha256sum OmegaPress-3.45-* > OmegaPress-3.45-SHA256.txt
-          mkdir "$GITHUB_WORKSPACE/dist"
-          cp OmegaPress-3.45-* "$GITHUB_WORKSPACE/dist/"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows345
-          path: dist/*
-          retention-days: 3
-  publish:
-    needs: build
-    if: github.ref_name == 'main'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows345
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          sha256sum -c *SHA256*
-          gh release create v3.45.0 --target "$GITHUB_SHA" --title "Omega Press PDF 3.45.0" --notes "Select Text is beside the Hand tool. Drag across text, double-click a word or use Ctrl+A for the page. Ctrl+C copies and Esc exits. Scans require OCR. Windows x64 builds are unsigned." --draft OmegaPress-3.45-*
-          gh release edit v3.45.0 --draft=false --latest
-          gh release view v3.45.0 --json assets,url,isDraft
-,'$')
+                  name=str(p.relative_to(root)).replace('/','\\').replace(chr(36),chr(36)*2)
                   assert '"' not in name
                   op='RMDir' if p.is_dir() else 'Delete'
                   print(f'{op} "$INSTDIR\\{name}"',file=f)
