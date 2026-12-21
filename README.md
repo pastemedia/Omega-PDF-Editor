@@ -2,7 +2,7 @@
 
 Omega Press PDF is a free, offline PDF editor for Windows x64. Open PDFs and images in tabs, edit text and objects, and prepare files for digital or large-format printing.
 
-[Published Windows release (3.5)](https://github.com/pastemedia/Omega-PDF-Editor/releases/download/v3.5.0/OmegaPress-3.5-Setup-x64.exe) · [Releases and checksums](https://github.com/pastemedia/Omega-PDF-Editor/releases) · [User guide](README.txt)
+[Latest Windows release](https://github.com/pastemedia/Omega-PDF-Editor/releases/latest) · [Releases and checksums](https://github.com/pastemedia/Omega-PDF-Editor/releases) · [User guide](README.txt)
 
 ![Selecting pages in Omega Press PDF](docs/workspace.png)
 
