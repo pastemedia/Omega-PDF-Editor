@@ -4355,7 +4355,9 @@ function buildSurface42(){
 }
 function toggle42(on){
  if(on&&(!doc||!page))return
- if(!on&&!inline42.hidden&&!commit42())return
+ if(!on&&!inline42.hidden&&!commit42()){
+  if(!confirm('Could not apply the edit:\n'+$('selection42').textContent+'\n\nDiscard this change and exit edit mode?'))return
+ }
  canvasOn42=on
  wmDraw()
  $('canvasEdit42').setAttribute('aria-pressed',String(on))
