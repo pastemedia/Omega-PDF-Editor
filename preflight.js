@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as M from './node_modules/mupdf/dist/mupdf.js'
+import {describeICC} from './icc76.js'
 import {inspect} from './inspect.js'
 const mm=25.4/72
 function box(obj,key){
@@ -32,19 +33,19 @@ export function documentChecks(d,add,cfg={}){
  if(intent.get('S').asName()!=='GTS_PDFX')continue
  count++
  if(!intent.get('OutputConditionIdentifier').asString()?.trim())add('Issue','Output intent','Missing output condition identifier.')
+ if(profile.isStream()&&profile.get('N').asNumber()!==4)
+  add('Issue','Output intent','Profile component count must be four for this CMYK workflow.')
  if(profile.isStream()&&profile.get('N').asNumber()===4){
  const buffer=profile.readStream()
  try{
- const bytes=buffer.asUint8Array(),tag=i=>String.fromCharCode(...bytes.slice(i,i+4))
- if(bytes.length<132||tag(36)!=='acsp'||tag(16)!=='CMYK'||tag(12)!=='prtr'||new DataView(bytes.buffer,bytes.byteOffset).getUint32(0)!==bytes.length)
- add('Issue','ICC header','Invalid CMYK printer profile header or length.')
- else {
+ const bytes=buffer.asUint8Array()
+ try{describeICC(bytes)}
+ catch(error){add('Issue','ICC profile',error.message);continue}
  found=true
  const target=cfg.target
  if(target){
  const same=target.length===bytes.length&&bytes.every((v,i)=>v===target[i])
  add(same?'Info':'Review','ICC comparison',same?'Selected output profile matches the embedded PDF/X profile byte for byte.':'Selected profile differs from the embedded PDF/X profile. Confirm the intended press condition before converting.')
- }
  }
  }finally{buffer.destroy()}
  }

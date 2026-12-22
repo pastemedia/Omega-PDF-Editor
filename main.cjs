@@ -93,8 +93,8 @@ ipcMain.handle('tiff-stream',async(event,op,data)=>{
  try{
   if(op==='abort')return await discard()
   if(op==='begin'){
-   if(output||typeof data!=='string'||!/^[-_ .\p{L}\p{N}]+\.tiff$/u.test(data))throw Error('Invalid TIFF name.')
-   const {canceled,filePath}=await dialog.showSaveDialog(win,{title:'Save TIFF',defaultPath:data,filters:[{name:'TIFF',extensions:['tiff','tif']}]})
+   if(output||typeof data!=='string'||!/^[-_ .\p{L}\p{N}]+\.tiff?$/u.test(data))throw Error('Invalid TIFF name.')
+   const {canceled,filePath}=await dialog.showSaveDialog(win,{title:'Save TIFF',defaultPath:data,filters:[{name:'TIFF',extensions:data.endsWith('.tif')?['tif','tiff']:['tiff','tif']}]})
    if(canceled)return false
    if(!/\.tiff?$/i.test(filePath))throw Error('Choose a .tif or .tiff filename.')
    const temp=path.join(path.dirname(filePath),'.omega-'+require('node:crypto').randomUUID()+'.tmp')

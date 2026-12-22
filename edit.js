@@ -504,7 +504,7 @@ click('apply',async()=>{
  redoStack=[];history.push([before,idx]);trimHistory()
  dirty=true;setDoc(d)
 })
-click('undo',()=>{if(history.length){redoStack.push([snapshot(),idx]);const [b,i]=history.pop();idx=i;dirty=true;setDoc(openBytes(b))}})
+click('undo',()=>{if(history.length){redoStack.push([snapshot(),idx]);const [b,i]=history.pop();trimHistory();idx=i;dirty=true;setDoc(openBytes(b))}})
 click('save',()=>save(false))
 click('flat',()=>save(true))
 async function save(flat){
@@ -2627,7 +2627,25 @@ for(const id of ['width38','height38'])$(id).oninput=()=>{
  tiffEstimate()
 }
 $('fit38').onchange=tiffEstimate
+let prior76
+$('rip76').onchange=()=>{
+ const controls=['colour37','layout37','zip37'].map($)
+ if($('rip76').checked){
+  prior76=controls.map(el=>el.value)
+  controls[0].value=controls[0].value==='cmyk'?'cmyk':'rgb'
+  controls[1].value='split'
+  controls[2].value='raw'
+ }else if(prior76)controls.forEach((el,i)=>el.value=prior76[i])
+ tiffEstimate()
+}
+function syncRip76(){
+ const rip=$('rip76').checked
+ $('ripHint76').hidden=!rip
+ $('layout37').disabled=$('zip37').disabled=rip
+ for(const opt of $('colour37').options)opt.disabled=rip&&!['rgb','cmyk'].includes(opt.value)
+}
 function tiffEstimate(){
+ syncRip76()
  if(!doc||$('format').value!=='tiff')return
  const mode=$('colour37').value,dpi=+$('outputDpi').value,size=dimensions38()
  $('custom38').hidden=!size
@@ -2643,7 +2661,8 @@ function tiffEstimate(){
    const hint=diff?({fit:'Adds margins',fill:'Crops edges',stretch:'Distorts proportions'})[size.fit]+' on page '+(idx+1)+'. ':''
    $('warn38').textContent=hint+'All selected pages use this size. Sizes round to the nearest pixel.'
   }
-  if(raw>=4294)$('estimate37').textContent+=' · May require a BigTIFF-compatible RIP.'
+  if($('rip76').checked&&raw>=2147)$('estimate37').textContent+=raw>=4295?' · Too large for classic TIFF. Switch off Flex RIP.':' · Some RIPs reject files over 2 GiB.'
+  else if(raw>=4294)$('estimate37').textContent+=' · May require a BigTIFF-compatible RIP.'
  }catch(e){$('estimate37').textContent=e.message;$('warn38').textContent=''}
  finally{p.destroy()}
 }
@@ -2746,7 +2765,7 @@ click('runExport',async()=>{
  if(printArea>80000000*(72/+$('outputDpi').value)**2)throw Error('Print job too large. Lower the resolution.')
  images.push({data,w,h})
  }else files[name]=data
- },s=>{if(abortExport)throw Error('Cancelled.');progress(t.filename+' · '+s)},{sink,size:dimensions38(),mirror:$('mirror38').checked,mode:$('colour37').value,target:outputProfile,combined:$('layout37').value==='combined',compressed:$('zip37').value==='deflate'})
+ },s=>{if(abortExport)throw Error('Cancelled.');progress(t.filename+' · '+s)},{sink,rip:$('rip76').checked,size:dimensions38(),mirror:$('mirror38').checked,mode:$('colour37').value,target:outputProfile,combined:$('layout37').value==='combined',compressed:$('zip37').value==='deflate'})
  }
  if(sink)return progress('Saved '+saved+' TIFF file(s)'+(bigFiles?' · '+bigFiles+' BigTIFF · Check RIP compatibility':''))
  if(abortExport)throw Error('Cancelled.')
@@ -2755,7 +2774,7 @@ click('runExport',async()=>{
  a.href=URL.createObjectURL(new Blob([data],{type:'application/octet-stream'}));a.download=name;a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),60000)
  progress('Export requested · '+Object.keys(files).length+' files · '+data.length.toLocaleString()+' bytes')
- }catch(e){progress((saved?saved+' already saved. ':'')+e.message)}finally{busy(false)}
+ }catch(e){progress((saved?saved+' already saved. ':'')+e.message)}finally{busy(false);syncRip76()}
 })
 
 function trimStack(stack){
@@ -2763,6 +2782,8 @@ function trimStack(stack){
  while(stack.length>6||(stack.length>1&&bytes>96*1024*1024))bytes-=stack.shift()[0].byteLength
 }
 function trimHistory(){
+ // A reactivated tab may still reference the old redo array after a new edit.
+ if(active){active.history=history;active.redoStack=redoStack}
  trimStack(history)
  trimStack(redoStack)
 }

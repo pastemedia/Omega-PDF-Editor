@@ -4,7 +4,7 @@ import {zlibSync} from './archive/browser.js'
 
 // Strips go first. Choose Classic TIFF or BigTIFF from actual compressed
 // offsets, then append the directory and patch the reserved header.
-function directory(start,frames,dpi,channels,icc,compressed,alpha,big=false){
+function directory(start,frames,dpi,channels,icc,compressed,alpha,big=false,front=false){
  const unit=big?8:4,entry=big?20:12,countSize=big?8:2
  let length=0
  const chunks=[]
@@ -20,6 +20,8 @@ function directory(start,frames,dpi,channels,icc,compressed,alpha,big=false){
   else v.setUint16(p,n,true)
  }
  const dirs=frames.map(({width,height,rows,offsets,sizes})=>{
+  // Classic RIP output has one page and a fixed tag count.
+  const first=front?reserve(2+12*(14+Number(channels===4)+Number(!!icc))+4):null
   const tags=[]
   function tag(id,type,values){
    const size=({3:2,4:4,5:4,7:1,16:8})[type]
@@ -41,7 +43,7 @@ function directory(start,frames,dpi,channels,icc,compressed,alpha,big=false){
   if(alpha)tag(338,3,[1])
   else if(channels===4)tag(332,3,[1])
   if(icc)tag(34675,7,icc)
-  return {at:reserve(countSize+entry*tags.length+unit),tags}
+  return {at:first??reserve(countSize+entry*tags.length+unit),tags}
  })
  if(!big&&start+length>=2**32)return directory(start,frames,dpi,channels,icc,compressed,alpha,true)
  const header=new Uint8Array(16),h=new DataView(header.buffer)
@@ -98,7 +100,9 @@ function mirrorRows(pixels,width,channels){
 }
 
 export async function exportTIFF(doc,ids,base,dpi,add,notify,options={}){
- const {mode='rgb',target=null,combined=false,compressed=true}=options
+ const {mode='rgb',target=null,rip=false}=options
+ const combined=!rip&&!!options.combined,compressed=!rip&&(options.compressed??true)
+ if(rip&&!['rgb','cmyk'].includes(mode))throw Error('Flex RIP requires RGB or CMYK.')
  if(!Number.isInteger(dpi)||dpi<30||dpi>1200)throw Error('Unsupported TIFF resolution.')
  const alpha=mode==='rgba'
  const channels={rgba:4,rgb:3,cmyk:4,gray:1}[mode]
@@ -108,7 +112,7 @@ export async function exportTIFF(doc,ids,base,dpi,add,notify,options={}){
  const sink=options.sink,scale=dpi/72
  const groups=combined?[ids]:ids.map(id=>[id])
  for(const group of groups){
-  const name=base+(combined?'':'-p'+String(group[0]+1).padStart(3,'0'))+'.tiff'
+  const name=base+(combined?'':'-p'+String(group[0]+1).padStart(3,'0'))+(rip?'.tif':'.tiff')
   const frames=[],parts=[]
   let pos=0,w,h
   async function append(bytes){
@@ -118,7 +122,8 @@ export async function exportTIFF(doc,ids,base,dpi,add,notify,options={}){
   }
   if(sink&&!await sink.begin(name))throw Error('Cancelled.')
   try{
-   await append(new Uint8Array(16))
+   let prefix
+   if(!rip)await append(new Uint8Array(16))
    for(const i of group){
     const page=doc.loadPage(i)
     try{
@@ -130,7 +135,21 @@ export async function exportTIFF(doc,ids,base,dpi,add,notify,options={}){
       throw Error('Dimensions exceed the renderer coordinate range.')
      const rows=Math.min(height,Math.max(1,Math.floor(4194304/(width*channels))))
      const offsets=[],sizes=[]
-     frames.push({width,height,rows,offsets,sizes})
+     if(rip){
+      // One contiguous strip on disk, rendered in bounded memory chunks.
+      const length=width*height*channels
+      const fail=()=>{throw Error('Flex RIP exceeds classic TIFF capacity. Choose standard TIFF for BigTIFF or split the artwork.')}
+      if(length>=2**32)fail()
+      const frame={width,height,rows:height,offsets:[0],sizes:[length]}
+      const layout=()=>directory(8,[frame],dpi,channels,icc,false,false,false,true)
+      frame.offsets[0]=8+layout().bytes.length
+      if(frame.offsets[0]+length>=2**32)fail()
+      const meta=layout()
+      prefix=meta.header
+      prefix.set(meta.bytes.subarray(0,8),8)
+      await append(prefix)
+      await append(meta.bytes.subarray(8))
+     }else frames.push({width,height,rows,offsets,sizes})
      for(let y=0;y<height;y+=rows){
       notify('Page '+(i+1)+' · '+Math.floor(y*100/height)+'% · '+width+' × '+height+' px')
       // Native IPC already yields after every strip.
@@ -143,14 +162,14 @@ export async function exportTIFF(doc,ids,base,dpi,add,notify,options={}){
        if(options.mirror)mirrorRows(raw,width,channels)
        data=compressed?zlibSync(new Uint8Array(raw.buffer,raw.byteOffset,raw.byteLength),{level:6}):new Uint8Array(raw)
       }finally{pm.destroy()}
-      offsets.push(pos);sizes.push(data.length)
+      if(!rip){offsets.push(pos);sizes.push(data.length)}
       await append(data)
-      if(pos%8)await append(new Uint8Array(8-pos%8))
+      if(!rip&&pos%8)await append(new Uint8Array(8-pos%8))
      }
     }finally{page.destroy()}
    }
-   const {bytes,header,big}=directory(pos,frames,dpi,channels,icc,compressed,alpha)
-   await append(bytes)
+   const {bytes,header,big}=rip?{header:prefix,big:false}:directory(pos,frames,dpi,channels,icc,compressed,alpha)
+   if(!rip)await append(bytes)
    notify('Saving '+(big?'BigTIFF':'TIFF'))
    if(sink)await sink.finish(header,big)
    else{

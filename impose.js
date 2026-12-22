@@ -582,21 +582,24 @@ export function nestStocks(src,opt,stocks){
  function pack(W,H,order,vertical,strategy,limit){
   const width=W*pt-2*start+pad,height=H*pt-2*start+pad
   const left=quantities.slice(),bins=[]
-  let remaining=count
+  let remaining=count,first=0
   while(remaining){
    if(bins.length>=limit)return null
    const free=[{x:start,y:start,w:width,h:height}],bin=[]
    while(free.length&&remaining){
     const r=free.pop()
     let best
-    for(const i of order){
+    // Exhausted designs cannot return in later sheets of this trial.
+    while(first<order.length&&!left[ids[order[first]]])first++
+    for(let k=first;k<order.length;k++){
+     const i=order[k]
      const p=pages[i]
      if(!left[ids[i]])continue
      for(let turn=0;turn<=(strategy?1:0);turn++){
       const w=turn?p.h:p.w,h=turn?p.w:p.h
       const dx=r.w-w-pad,dy=r.h-h-pad
       if(dx< -.001||dy< -.001)continue
-      const capacity=Math.floor((r.w+1e-6)/(w+pad))*Math.floor((r.h+1e-6)/(h+pad))
+      const capacity=strategy===2&&Math.floor((r.w+1e-6)/(w+pad))*Math.floor((r.h+1e-6)/(h+pad))
       const score=strategy===2?-Math.min(capacity,left[ids[i]]):Math.min(dx,dy)
       if(!best||score<best.score)best={i,w,h,dx,dy,score,rot:turn*90}
      }
