@@ -1,8 +1,8 @@
-name: Omega Press 3.46.0
+name: Omega Press 3.47.0
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/flex346.yml']
+    paths: ['.github/workflows/edit347.yml']
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Verify source and canvas
@@ -25,19 +25,21 @@ jobs:
           python -m http.server 8245 --bind 127.0.0.1 >/tmp/server.log 2>&1 &
           python release/select75.py
           python release/rip76.py
+          python release/edit77.py
+          node release/canvas42.mjs
       - name: Package Windows x64
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir ../bundle
           cp release/{setup.nsi,brand.mjs} ../bundle
-          gh release download v3.45.0 -p '*Portable*' -p '*SHA256*' -D ../bundle
+          gh release download v3.46.0 -p '*Portable*' -p '*SHA256*' -D ../bundle
           cd ../bundle
           sha256sum -c *SHA256* --ignore-missing
           unzip -q *zip
           mv Omega/OmegaPress.exe electron.exe
           git -C "$GITHUB_WORKSPACE" archive HEAD -- . ':!.github' | tar xf - -C Omega/resources/app
-          (cd Omega/resources/app && node release/tree74.mjs && node release/rip76.mjs)
+          (cd Omega/resources/app && node release/tree74.mjs && node release/rip76.mjs && node release/line77.mjs)
           npm install --ignore-scripts resedit@2.0.3
           node brand.mjs
           sudo apt-get update -qq
@@ -54,15 +56,15 @@ jobs:
                   print(f'{op} "$INSTDIR\\{name}"',file=f)
           PY
           makensis -V2 setup.nsi
-          7z t OmegaPress-3.46-Setup-x64.exe
-          zip -qr OmegaPress-3.46-Portable-x64.zip Omega
-          unzip -tq OmegaPress-3.46-Portable-x64.zip
-          sha256sum OmegaPress-3.46-* > OmegaPress-3.46-SHA256.txt
+          7z t OmegaPress-3.47-Setup-x64.exe
+          zip -qr OmegaPress-3.47-Portable-x64.zip Omega
+          unzip -tq OmegaPress-3.47-Portable-x64.zip
+          sha256sum OmegaPress-3.47-* > OmegaPress-3.47-SHA256.txt
           mkdir "$GITHUB_WORKSPACE/dist"
-          cp OmegaPress-3.46-* "$GITHUB_WORKSPACE/dist/"
-      - uses: actions/upload-artifact@v4
+          cp OmegaPress-3.47-* "$GITHUB_WORKSPACE/dist/"
+      - uses: actions/upload-artifact@v6
         with:
-          name: windows346
+          name: windows347
           path: dist/*
           retention-days: 3
   publish:
@@ -72,21 +74,21 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
-          name: windows346
+          name: windows347
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum -c *SHA256*
-          gh release create v3.46.0 --target "$GITHUB_SHA" --title "Omega Press PDF 3.46.0" --notes "Export > TIFF > Flex RIP creates uncompressed single-page classic .tif files. RGB and CMYK tested at 60 × 36 inches and 72 dpi. Use standard mode for BigTIFF. Includes stricter ICC preflight and nesting improvements. Unsigned x64 build. Validate output on your production RIP before printing." --draft OmegaPress-3.46-*
-          gh release view v3.46.0 --json assets > assets.json
+          gh release create v3.47.0 --target "$GITHUB_SHA" --title "Omega Press PDF 3.47.0" --notes "Double-click a PDF text line to edit it. Repeated and split horizontal lines may use a Latin substitute font. Open a static SVG and choose Edit SVG to change shapes, colours and text, then save a separate vector copy. PDF previews of SVG files remain rasterized. Unsigned Windows x64 build." --draft OmegaPress-3.47-*
+          gh release view v3.47.0 --json assets > assets.json
           python - <<'PY'
           import hashlib, json, pathlib
-          local={p.name:'sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in pathlib.Path('.').glob('OmegaPress-3.46-*')}
+          local={p.name:'sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in pathlib.Path('.').glob('OmegaPress-3.47-*')}
           remote={a['name']:a['digest'] for a in json.load(open('assets.json'))['assets']}
           assert len(local)==3 and local==remote
           PY
-          gh release edit v3.46.0 --draft=false --latest
-          gh release view v3.46.0 --json assets,url,isDraft
+          gh release edit v3.47.0 --draft=false --latest
+          gh release view v3.47.0 --json assets,url,isDraft

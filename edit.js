@@ -252,9 +252,11 @@ function render(fit=false){
  paintFind48()
  wmDraw()
  if(canvasOn42){buildSurface42();return}
- status('Drag to select a rectangle • '+(dirty?'Unsaved changes':'Ready'))
+ status(active.svgFile?'Choose Edit SVG to change vector artwork and save an SVG copy.':'Drag to select a rectangle • '+(dirty?'Unsaved changes':'Ready'))
 }
 function setDoc(d){doc?.destroy();doc=d;render(true)}
+import {editSVG} from './svg77.js'
+click('editSvg77',()=>editSVG(active.svgFile))
 click('open',()=>$('file').click());click('browse',()=>$('file').click())
 $('file').onchange=async e=>{
  const files=[...e.target.files];e.target.value=''
@@ -278,7 +280,7 @@ async function loadFile(f){
  const first=d.loadPage(0)
  try{first.getBounds()}finally{first.destroy()}
  stash()
- active={filename:f.name};tabs.push(active);redoStack=[]
+ active={filename:f.name,svgFile:/\.svg$/i.test(f.name)?f:null};tabs.push(active);redoStack=[]
  let retained=0
  recentFiles=[f,...recentFiles.filter(x=>x.name!==f.name||x.lastModified!==f.lastModified)]
   .filter(x=>{if(retained+x.size>128*1024*1024)return false;retained+=x.size;return true}).slice(0,8)
@@ -1965,7 +1967,7 @@ function closeTab(t){
  if(active!==t){clearPreviewCache(t.doc);t.doc.destroy();drawTabs();return}
  clearTimeout(inkTimer);stash();active=null;page?.destroy();pix?.destroy();page=pix=null;clearPreviewCache(t.doc);t.doc.destroy()
  if(tabs.length)return activate(tabs[Math.min(index,tabs.length-1)])
- stop75();history=[];redoStack=[];dirty=false;idx=0;clearFind48(true);c.width=c.height=0
+ stop75();$('editSvg77').hidden=true;history=[];redoStack=[];dirty=false;idx=0;clearFind48(true);c.width=c.height=0
  $('peak').textContent=$('inks').textContent=$('sizes').textContent=''
  displayed45=null;selectionDoc=null;selected44.clear();$('bar44').hidden=true
  watcher.reset();$('tabs').replaceChildren()
@@ -2026,6 +2028,7 @@ click('density43',()=>{
  if(doc)watcher.update(doc,idx)
 })
 function refreshStudio(){
+ $('editSvg77').hidden=!active.svgFile
  if(!$('reviewPanel').hidden)refreshReview()
  document.title=(dirty?'• ':'')+filename+' — Omega Press PDF'
  active.filename=filename;active.dirty=dirty
@@ -4314,6 +4317,7 @@ click('delete41media',async()=>{
  $('notice41').textContent='Saved setup removed. The active profile is unchanged.'
 })
 
+import {includeLines,replaceLine} from './line77.js'
 import {canvasModel,transformCanvas} from './canvas42.js'
 const surface42=$('surface42'),inline42=$('inline42'),outline42=$('outline42')
 const hint42=text=>$('selection42').textContent=text
@@ -4334,6 +4338,7 @@ function buildSurface42(){
    return item.type!=='Path'||x>1||y>1||r<w-1||b<h-1
   })
  }catch(err){map42={hits:[],error:err.message}}
+ try{includeLines(page,map42)}catch(err){map42.error=err.message}
  editable(page).forEach((a,n)=>{
   if(a.getType()==='FreeText')map42.hits.push({type:'Note',box:a.getRect(),value:a.getContents(),size:a.getDefaultAppearance().size||12,n})
  })
@@ -4381,7 +4386,7 @@ function begin42(item){
  $('type42').hidden=true;$('deleteObj42').disabled=true
  Object.assign(inline42.style,{left:Math.max(0,Math.min(x*z,c.width-width))+'px',top:Math.max(0,Math.min(y*z,c.height-height))+'px',width:Math.min(width,c.width)+'px',height:height+'px',fontSize:Math.max(12,Math.min(item.size*z,height*.82))+'px'})
  inline42.value=item.value;inline42.focus();inline42.select()
- hint42('Type on the page. Press Enter to apply or Esc to cancel.')
+ hint42((item.substitute?'Rebuild this line in '+item.face+'. ':'')+'Enter to apply · Esc to cancel.')
 }
 function commit42(){
  if(inline42.hidden)return true
@@ -4390,7 +4395,15 @@ function commit42(){
  try{
   if(!text.trim())throw Error('Enter text or cancel and use Delete object.')
   change(d=>{
-   if(item.type==='Text'){rewrite(d,idx,map42,item,{text});return}
+   if(item.type==='Text'){
+    if(item.substitute)return replaceLine(d,idx,item.line,text)
+    try{return rewrite(d,idx,map42,item,{text})}
+    catch(err){
+     if(!item.line||!/Unavailable in this font map|same character count/.test(err.message))throw err
+     if(!confirm('The original font or spacing cannot encode this edit. Replace the line in '+item.line.face+'?'))throw err
+     return replaceLine(d,idx,item.line,text)
+    }
+   }
    const p=d.loadPage(idx)
    try{
     const a=item.type==='New'?p.createAnnotation('FreeText'):editable(p)[item.n]
@@ -4405,6 +4418,7 @@ function commit42(){
  }catch(err){hint42(err.message);inline42.focus();return false}
 }
 function move42(item,dx,dy,scale=1){
+ if(item.substitute)throw Error('Double-click this line to edit its text. Moving it is unavailable.')
  const [l,t,r,b]=item.box
  const x=l+dx,y=t+dy,w=(r-l)*scale,h=(b-t)*scale
  if(x+w<=0||y+h<=0||x>=c.width/z||y>=c.height/z)throw Error('Keep the object on the page.')
@@ -4421,6 +4435,7 @@ function delete42(){
  const item=chosen42
  if(!item||!inline42.hidden||!confirm('Delete the selected object? Use redaction for sensitive content.'))return
  change(d=>{
+  if(item.substitute)return replaceLine(d,idx,item.line,'')
   if(item.type!=='Note')return rewrite(d,idx,map42,item,{remove:true})
   const p=d.loadPage(idx)
   try{p.deleteAnnotation(editable(p)[item.n]);p.update()}finally{p.destroy()}
@@ -4474,11 +4489,12 @@ surface42.onpointercancel=()=>{drag42=null;select42(chosen42)}
 surface42.onpointerleave=()=>{if(!chosen42)outline42.hidden=true}
 surface42.ondblclick=e=>{if(inline42.hidden)begin42(hit42(at42(e)))}
 c.ondblclick=e=>{
- if(handMode||!page||!$('reviewPanel').hidden||!$('editingPanel').hidden)return
+ if(handMode||!page||!$('reviewPanel').hidden)return
  const pos=at42(e)
  inspector(true);toggle42(true)
  const hit=hit42(pos)
  if(hit){select42(hit);begin42(hit)}
+ else hint42('No editable text here. For scans, run OCR or use Add text.')
 }
 window.addEventListener('keydown',e=>{
  if(!canvasOn42||!doc||imposeOpen47||document.querySelector('dialog[open]')||e.isComposing)return

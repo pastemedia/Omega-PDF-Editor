@@ -1,5 +1,6 @@
-OMEGA PRESS PDF | Windows x64 | version 3.46
+OMEGA PRESS PDF | Windows x64 | version 3.47
 
+Double-click a PDF text line to edit. Open a static SVG and choose Edit SVG to save a vector copy.
 Flex RIP · Export > TIFF > Flex RIP for single-page, uncompressed classic TIFF. Use standard mode for BigTIFF.
 Select Text · Use T beside Hand to select and copy page text. Ctrl+A selects the page. Esc exits. Use OCR for scans.
 Extract the whole folder and open OmegaPress.exe. Keep the DLLs and resources together.

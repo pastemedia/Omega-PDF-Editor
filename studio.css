@@ -1020,3 +1020,11 @@ body.empty header #fileBtn49{display:inline-flex!important}
 #rates55 select{grid-column:1/-1;margin-bottom:6px}#ticket67{width:100%;margin:6px 0}
 #settings62 #pages70{display:block;width:100%;box-sizing:border-box;margin-top:5px;padding:8px;border:1px solid var(--line);border-radius:8px;font:inherit}#col70 .row53 button{flex:1}#settings62 #summary70{line-height:1.5}
 #results72 button{white-space:pre-line;width:100%;text-align:left;margin:4px 0;height:auto;line-height:1.5}#results72 button:first-child:enabled{background:#e4f1ff;color:#0754a5}
+
+#svg77{width:min(920px,94vw);max-height:92vh}
+#svg77 .svgTop{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#svg77 .svgContent{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,32%);gap:18px;margin-top:14px}
+#svg77 img{object-fit:contain;background:white;width:100%;height:60vh;border:1px solid #9996;border-radius:10px}
+#svg77 section{display:block;overflow:auto;height:60vh;padding:0 8px}
+#svg77 label{display:grid;gap:4px;margin:0 0 10px}
+#svg77 :is(select,input){width:100%;min-width:0}
