@@ -21,10 +21,10 @@ function lines(page){
  return list
 }
 export function includeLines(page,model){
- const native=new Map(model.hits.filter(i=>i.type==='Text').map(i=>[i.value,i]))
+ const native=new Map(model.hits.filter(i=>i.type==='Text').map(i=>[i.value.trim(),i]))
  for(const line of lines(page)){
   if(!line.horizontal||!line.size)continue
-  const item=native.get(line.value)
+  const item=native.get(line.value.trim())
   if(item)item.line=line
   else model.hits.push({...line,line,type:'Text',substitute:true,label:'Replace line · '+line.face})
  }

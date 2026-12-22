@@ -512,6 +512,7 @@ click('save',()=>save(false))
 click('flat',()=>save(true))
 async function save(flat){
  if(!doc)return
+ if(canvasOn42&&!inline42.hidden&&!commit42())return
  if(flat&&hasRedactions())return status(redactionWarning)
  if(!flat&&hasRedactions()&&!confirm("Redaction marks detected. This copy can expose the original content. Cancel and use Review → Export redacted PDF for sharing. Save an unsafe working copy anyway?"))return
  if(flat&&!confirm('Flatten all annotations, including existing comments, into page content on the exported copy?'))return
@@ -4354,6 +4355,7 @@ function buildSurface42(){
 }
 function toggle42(on){
  if(on&&(!doc||!page))return
+ if(!on&&!inline42.hidden&&!commit42())return
  canvasOn42=on
  wmDraw()
  $('canvasEdit42').setAttribute('aria-pressed',String(on))
@@ -4421,7 +4423,7 @@ function commit42(){
    }finally{p.destroy()}
   })
   return true
- }catch(err){hint42(err.message);inline42.focus();return false}
+ }catch(err){hint42(err.message);status(err.message);inline42.focus();return false}
 }
 function move42(item,dx,dy,scale=1){
  if(item.substitute)throw Error('Double-click this line to edit its text. Moving it is unavailable.')
@@ -4456,7 +4458,8 @@ click('addText42',()=>{
  select42(null);adding42=true;surface42.style.cursor='text';hint42('Click where you want to type.')
 })
 surface42.onpointerdown=e=>{
- if(e.button!==0||e.target===inline42||!inline42.hidden)return
+ if(e.button!==0||e.target===inline42)return
+ if(!inline42.hidden){commit42();return}
  const [x,y]=at42(e)
  if(adding42){
   adding42=false
