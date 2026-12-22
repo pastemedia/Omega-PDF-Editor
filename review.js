@@ -219,6 +219,17 @@ export function sign(d,bytes,pw,f){
  return pdf
 }
 
+const hexTable=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,'0'))
+function findAscii(hay,needle,from=0){
+ const len=needle.length,last=hay.length-len,first=needle[0]
+ for(let i=from;i<=last;i++){
+  if(hay[i]!==first)continue
+  let ok=true
+  for(let j=1;j<len;j++){if(hay[i+j]!==needle[j]){ok=false;break}}
+  if(ok)return i
+ }
+ return -1
+}
 function reserveSignature(d,now){
  const form=d.getTrailer().get('Root','AcroForm')
  if(!form.isNull()&&form.get('SigFlags').asNumber()&1)throw Error('Use an unsigned original.')
@@ -226,13 +237,19 @@ function reserveSignature(d,now){
  const sig=d.addObject({Type:'Sig',Filter:'Adobe.PPKLite',SubFilter:'adbe.pkcs7.detached',ByteRange:[0,1111111111,1222222222,1333333333],Contents:d.newByteString(new Uint8Array(size)),M:d.newString('D:'+now.toISOString().slice(0,19).replace(/[-T:]/g,'')+'Z')})
  const p=d.loadPage(0);widget(d,p,[0,0,0,0],'OmegaSignature','Sig',sig);p.destroy()
  const buf=d.saveToBuffer('compress'),pdf=buf.asUint8Array().slice();buf.destroy()
- const str=binary(pdf),range=/\/ByteRange\s*\[0 1111111111 1222222222 1333333333\]/.exec(str)
- const pos=str.indexOf('<'+'0'.repeat(size*2)+'>')
- if(!range||pos<0||str.indexOf('/ByteRange')!==range.index)throw Error('Cannot reserve a unique signature range.')
- const end=pos+size*2+2
+ const enc=new TextEncoder()
+ const rangeSpaced=enc.encode('/ByteRange [0 1111111111 1222222222 1333333333]')
+ const rangeCompact=enc.encode('/ByteRange[0 1111111111 1222222222 1333333333]')
+ let needle=rangeSpaced,rangePos=findAscii(pdf,needle)
+ if(rangePos<0){needle=rangeCompact;rangePos=findAscii(pdf,needle)}
+ const hole=new Uint8Array(size*2+2).fill(48);hole[0]=60;hole[hole.length-1]=62
+ const pos=findAscii(pdf,hole)
+ if(rangePos<0||pos<0||findAscii(pdf,needle,rangePos+1)>=0||findAscii(pdf,hole,pos+1)>=0)throw Error('Cannot reserve a unique signature range.')
+ const end=pos+hole.length
+ if(end>=pdf.length)throw Error('Invalid signature placeholder offset.')
  const replacement='/ByteRange[0 '+pos+' '+end+' '+(pdf.length-end)+']'
- if(replacement.length>range[0].length)throw Error('Document too large to sign.')
- pdf.set(new TextEncoder().encode(replacement.padEnd(range[0].length)),range.index)
+ if(replacement.length>needle.length)throw Error('Document too large to sign.')
+ pdf.set(enc.encode(replacement.padEnd(needle.length)),rangePos)
  return {pdf,pos,end,size}
 }
 export async function signWindows(d,id,provider){
@@ -241,7 +258,8 @@ export async function signWindows(d,id,provider){
  content.set(pdf.subarray(0,pos));content.set(pdf.subarray(end),pos)
  const cms=await provider('sign',id,content)
  if(!cms?.length||cms.length>size)throw Error('Invalid signature size.')
- const hex=Array.from(cms,b=>b.toString(16).padStart(2,'0')).join('')
+ let hex=''
+ for(let i=0;i<cms.length;i++)hex+=hexTable[cms[i]]
  pdf.set(new TextEncoder().encode(hex),pos+1)
  return pdf
 }

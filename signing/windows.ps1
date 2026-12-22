@@ -22,11 +22,12 @@ try {
     'sign' {
       $c = Get-Item -LiteralPath ('Cert:\CurrentUser\My\' + $q.id)
       if (!(Eligible $c)) { throw 'Certificate unavailable or no longer eligible.' }
-      $content = [Security.Cryptography.Pkcs.ContentInfo]::new([Convert]::FromBase64String($q.bytes))
+      $raw = if ($q.file) { [IO.File]::ReadAllBytes($q.file) } else { [Convert]::FromBase64String($q.bytes) }
+      $content = [Security.Cryptography.Pkcs.ContentInfo]::new($raw)
       $cms = [Security.Cryptography.Pkcs.SignedCms]::new($content,$true)
       $signer = [Security.Cryptography.Pkcs.CmsSigner]::new($c)
       $signer.DigestAlgorithm = [Security.Cryptography.Oid]::new('2.16.840.1.101.3.4.2.1')
-      $signer.IncludeOption = 'EndCertOnly'
+      $signer.IncludeOption = 'ExcludeRoot'
       $cms.ComputeSignature($signer,$false)
       $cms.CheckSignature($true)
       @{cms=[Convert]::ToBase64String($cms.Encode())} | ConvertTo-Json -Compress

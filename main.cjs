@@ -87,7 +87,7 @@ async function discard(){
  }
 }
 ipcMain.handle('tiff-stream',async(event,op,data)=>{
- if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||
+ if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame||
     event.senderFrame.url!=='omega://app/index.html'||writing)throw Error('Invalid export request.')
  writing=true
  try{
@@ -113,7 +113,9 @@ ipcMain.handle('tiff-stream',async(event,op,data)=>{
  finally{writing=false}
 })
 // Secure GitHub Releases update check (runs strictly in main process so renderer stays offline/sandboxed).
-const REPO_RELEASES='https://github.com/pastemedia/Omega-PDF-Editor/releases'
+const REPO_URL='https://github.com/pastemedia/Omega-PDF-Editor'
+const REPO_RELEASES=REPO_URL+'/releases'
+const isRepoUrl=(u,base)=>typeof u==='string'&&(u===base||u.startsWith(base+'/'))
 function compareSemver(a,b){
  const pa=String(a||'0').replace(/^v/i,'').split('.').map(n=>parseInt(n,10)||0)
  const pb=String(b||'0').replace(/^v/i,'').split('.').map(n=>parseInt(n,10)||0)
@@ -125,7 +127,7 @@ function compareSemver(a,b){
 }
 ipcMain.handle('app-info',event=>{
  if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)throw Error('Invalid request.')
- return {version:app.getVersion(),electron:process.versions.electron,node:process.versions.node,repo:'https://github.com/pastemedia/Omega-PDF-Editor',releases:REPO_RELEASES}
+ return {version:app.getVersion(),electron:process.versions.electron,node:process.versions.node,repo:REPO_URL,releases:REPO_RELEASES}
 })
 ipcMain.handle('check-update',async event=>{
  if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)throw Error('Invalid request.')
@@ -146,8 +148,8 @@ ipcMain.handle('check-update',async event=>{
    name:String(data.name||data.tag_name||''),
    notes:String(data.body||'').slice(0,2500),
    publishedAt:String(data.published_at||'').slice(0,10),
-   htmlUrl:typeof data.html_url==='string'&&data.html_url.startsWith(REPO_RELEASES)?data.html_url:REPO_RELEASES,
-   downloadUrl:exe&&typeof exe.browser_download_url==='string'&&exe.browser_download_url.startsWith(REPO_RELEASES)?exe.browser_download_url:null,
+   htmlUrl:isRepoUrl(data.html_url,REPO_RELEASES)?data.html_url:REPO_RELEASES,
+   downloadUrl:exe&&isRepoUrl(exe.browser_download_url,REPO_RELEASES)?exe.browser_download_url:null,
    assetName:exe?String(exe.name):null,
    assetSize:exe?Number(exe.size)||0:0
   }
@@ -155,7 +157,7 @@ ipcMain.handle('check-update',async event=>{
 })
 ipcMain.handle('open-release',async(event,url)=>{
  if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)throw Error('Invalid request.')
- const target=typeof url==='string'&&url.startsWith('https://github.com/pastemedia/Omega-PDF-Editor')?url:REPO_RELEASES
+ const target=isRepoUrl(url,REPO_URL)?url:REPO_RELEASES
  await shell.openExternal(target)
  return true
 })
@@ -174,30 +176,44 @@ ipcMain.handle('eci-reference',async(event,code)=>{
 })
 
 // Use the current user's certificate provider. Only public certs and CMS leave Windows.
-let dscBusy=false
+let dscBusy=false,dscScriptEncoded=null
 ipcMain.handle('windows-dsc',async(event,op,id,bytes,extra=[])=>{
  if(process.platform!=='win32'||event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame||
     event.senderFrame.url!=='omega://app/index.html'||dscBusy)throw Error('Windows DSC unavailable or busy.')
  if(!['list','sign','trust'].includes(op))throw Error('Unknown certificate action.')
  const cert=b=>b instanceof Uint8Array&&b.length>0&&b.length<=65536
  if(op==='trust'&&(!cert(bytes)||!Array.isArray(extra)||extra.length>32||!extra.every(cert)))throw Error('Unsupported certificate set.')
- if(op==='sign'&&(typeof id!=='string'||!/^[0-9A-F]{40}$/.test(id)||!(bytes instanceof Uint8Array)||bytes.length>128*1024*1024||Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-'))throw Error('Invalid DSC request or PDF exceeds 128 MB.')
+ if(op==='sign'&&(typeof id!=='string'||!/^[0-9A-F]{40}$/.test(id)||!(bytes instanceof Uint8Array)||bytes.length===0||bytes.length>128*1024*1024||Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-'))throw Error('Invalid DSC request or PDF exceeds 128 MB.')
  dscBusy=true
+ let tempFile=null
  try{
   if(op==='sign'){
    const reply=await dialog.showMessageBox(win,{type:'question',buttons:['Cancel','Sign PDF'],defaultId:0,cancelId:0,message:'Use your Windows certificate to sign this PDF?',detail:'Certificate thumbprint: '+id+'\nOnly enter your PIN in the token provider window.'})
    if(reply.response!==1)throw Error('Signing cancelled.')
   }
-  const script=await fs.readFile(path.join(__dirname,'signing','windows.ps1'),'utf8')
+  if(!dscScriptEncoded){
+   const script=await fs.readFile(path.join(__dirname,'signing','windows.ps1'),'utf8')
+   dscScriptEncoded=Buffer.from(script,'utf16le').toString('base64')
+  }
   const exe=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
   const encode=b=>Buffer.from(b).toString('base64')
   const request={op}
-  if(op!=='list')request.bytes=encode(bytes)
-  if(op==='sign')request.id=id
-  if(op==='trust')request.extra=extra.map(encode)
+  if(op==='sign'){
+   tempFile=path.join(require('node:os').tmpdir(),'.omega-dsc-'+require('node:crypto').randomUUID()+'.bin')
+   const handle=await fs.open(tempFile,'wx',0o600)
+   try{await handle.writeFile(bytes)}finally{await handle.close()}
+   request.id=id
+   request.file=tempFile
+  }else if(op==='trust'){
+   request.bytes=encode(bytes)
+   request.extra=extra.map(encode)
+  }
   return await new Promise((resolve,reject)=>{
-   const child=require('node:child_process').execFile(exe,['-NoProfile','-NonInteractive','-EncodedCommand',encode(Buffer.from(script,'utf16le'))],{windowsHide:true,timeout:180000,maxBuffer:2097152},(error,out)=>{
-    if(error)return reject(Error('Windows certificate service failed or timed out. Check PowerShell and the token driver.'))
+   const child=require('node:child_process').execFile(exe,['-NoProfile','-NonInteractive','-EncodedCommand',dscScriptEncoded],{windowsHide:true,timeout:180000,maxBuffer:2097152},(error,out,errOut)=>{
+    if(error){
+     const detail=String(errOut||'').replace(/[\x00-\x1f]+/g,' ').trim().slice(0,240)
+     return reject(Error('Windows certificate service failed or timed out.'+(detail?' '+detail:' Check PowerShell and the token driver.')))
+    }
     try{
      const result=JSON.parse(out.trim())
      if(result.error)return reject(Error(result.error))
@@ -207,7 +223,10 @@ ipcMain.handle('windows-dsc',async(event,op,id,bytes,extra=[])=>{
    child.stdin.on('error',reject)
    child.stdin.end(JSON.stringify(request)+'\n')
   })
- }finally{dscBusy=false}
+ }finally{
+  if(tempFile)await fs.unlink(tempFile).catch(()=>{})
+  dscBusy=false
+ }
 })
 
 let savingPDF=false

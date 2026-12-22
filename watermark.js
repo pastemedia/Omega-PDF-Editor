@@ -19,9 +19,11 @@ export function applyMark(d,pages,{x,y,width,angle,opacity,ratio,text,color,byte
   const font=new M.Font('Helvetica-Bold')
   try{
    const advance=[...text].reduce((n,ch)=>n+font.advanceGlyph(font.encodeCharacter(ch)),0)
+   if(!(advance>0&&Number.isFinite(advance)))throw Error('Watermark text has no printable width.')
    resources.Font={Mark:d.addSimpleFont(font)}
    const rgb=color.slice(1).match(/../g).map(h=>(parseInt(h,16)/255).toFixed(5)).join(' ')
-   const hex=Array.from(new TextEncoder().encode(text),b=>b.toString(16).padStart(2,'0')).join('')
+   const encoded=new TextEncoder().encode(text)
+   let hex='';for(let k=0;k<encoded.length;k++)hex+=encoded[k].toString(16).padStart(2,'0')
    draw=rgb+' rg BT /Mark 1 Tf '+(1/advance).toFixed(9)+' 0 0 0.8 0 0.22 Tm <'+hex+'> Tj ET'
   }finally{font.destroy()}
  }

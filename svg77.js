@@ -32,12 +32,17 @@ export async function editSVG(file){
  const find=id=>dialog.querySelector('#'+id),select=find('objects77'),fields=find('fields77')
  const image=dialog.querySelector('img'),undo=[],serializer=new XMLSerializer()
  const serialize=()=>serializer.serializeToString(root)
- let baseline=serialize(),url
+ let baseline=serialize(),url,previewRaf=0
  function preview(){
+  if(previewRaf){cancelAnimationFrame(previewRaf);previewRaf=0}
   if(url)URL.revokeObjectURL(url)
   url=URL.createObjectURL(new Blob([serialize()],{type:'image/svg+xml;charset=utf-8'}))
   image.src=url
   find('undoSvg77').disabled=!undo.length
+ }
+ function schedulePreview(){
+  find('undoSvg77').disabled=!undo.length
+  if(!previewRaf)previewRaf=requestAnimationFrame(preview)
  }
  function show(){
   const el=objects[select.selectedIndex],type=el.localName
@@ -67,7 +72,7 @@ export async function editSVG(file){
     }
     set(input.value)
     if(key==='Text')select.selectedOptions[0].textContent=(select.selectedIndex+1)+' · '+type+' '+input.value.slice(0,30)
-    preview()
+    schedulePreview()
    }
    label.append(input);fields.append(label)
   }
@@ -76,6 +81,7 @@ export async function editSVG(file){
  select.onchange=show
  find('undoSvg77').onclick=()=>{undo.pop()?.();preview()}
  find('saveSvg77').onclick=()=>{
+  if(previewRaf)preview()
   const anchor=document.createElement('a')
   anchor.href=url;anchor.download=file.name.replace(/\.svg$/i,'')+'-edited.svg'
   anchor.click()
@@ -89,7 +95,7 @@ export async function editSVG(file){
  const discard=()=>baseline===serialize()||confirm('Discard unsaved SVG changes?')
  find('cancelSvg77').onclick=()=>{if(discard())dialog.close()}
  dialog.oncancel=e=>{if(!discard())e.preventDefault()}
- dialog.onclose=()=>{URL.revokeObjectURL(url);dialog.remove()}
+ dialog.onclose=()=>{if(previewRaf)cancelAnimationFrame(previewRaf);if(url)URL.revokeObjectURL(url);dialog.remove()}
  document.body.append(dialog)
  show();preview();dialog.showModal()
 }

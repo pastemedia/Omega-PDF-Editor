@@ -11,7 +11,9 @@ function attach(d,p,bytes){
  const obj=text.findPage(0),stream=obj.get('Contents')
  const box=obj.getInheritable('MediaBox')
  const [,,w,h]=p.getBounds(),sx=w/box.get(2).asNumber(),sy=h/box.get(3).asNumber()
- const form=d.addStream(stream.readStream(),{Type:'XObject',Subtype:'Form',BBox:d.graftObject(box),Resources:d.graftObject(obj.getInheritable('Resources'))})
+ const buf=stream.readStream()
+ let form
+ try{form=d.addStream(buf,{Type:'XObject',Subtype:'Form',BBox:d.graftObject(box),Resources:d.graftObject(obj.getInheritable('Resources'))})}finally{buf.destroy()}
  const o=p.getObject(),res=dictionary(d,o.getInheritable('Resources')),xo=dictionary(d,res.get('XObject'))
  let key='OmegaOCR'
  while(!xo.get(key).isNull())key+='X'

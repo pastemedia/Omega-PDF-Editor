@@ -66,7 +66,8 @@ export function replaceLine(d,index,line,text){
    const left=line.origin[0]
    let limit=p.getBounds()[2]
    for(const {box:[x,a,,v]} of rest)if(x>=r&&a<y&&v>y)limit=Math.min(limit,x)
-   const scale=Math.min(1,(limit-left)/width)
+   if(limit<=left)throw Error('Too long for the available space. Shorten this line.')
+   const scale=width>0?Math.min(1,(limit-left)/width):1
    if(!(scale>=.55))throw Error('Too long for the available space. Shorten this line.')
    const obj=d.findPage(index)
    function clone(dict){

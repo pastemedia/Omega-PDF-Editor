@@ -885,10 +885,12 @@ function extract(indices,suffix){
  try{
  src.bake(true,true);copyPages(out,src,indices,0)
  const buf=out.saveToBuffer('compress')
+ let blobBytes
+ try{blobBytes=buf.asUint8Array().slice()}finally{buf.destroy()}
  const link=document.createElement('a')
  link.download=filename.replace(/\.(pdf|jpe?g|png|tiff?|bmp|gif)$/i,'')+'-'+suffix+'.pdf'
- link.href=URL.createObjectURL(new Blob([buf.asUint8Array().slice()],{type:'application/pdf'}))
- buf.destroy();link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+ link.href=URL.createObjectURL(new Blob([blobBytes],{type:'application/pdf'}))
+ link.click();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
  }finally{src.destroy();out.destroy()}
 }
 function pageRange(value=$('range').value){
@@ -4321,8 +4323,11 @@ import {includeLines,replaceLine} from './line77.js'
 import {canvasModel,transformCanvas} from './canvas42.js'
 const surface42=$('surface42'),inline42=$('inline42'),outline42=$('outline42')
 const hint42=text=>$('selection42').textContent=text
+let hover42=null,raf42=0,pendingBox42=null
+function cancelRaf42(){if(raf42){cancelAnimationFrame(raf42);raf42=0}pendingBox42=null}
 function clearSurface42(){
- drag42=map42=chosen42=null;adding42=false
+ cancelRaf42()
+ drag42=map42=chosen42=hover42=null;adding42=false
  inline42.hidden=outline42.hidden=$('typing42').hidden=surface42.hidden=true
  $('deleteObj42').disabled=true
  $('replace42').hidden=$('type42').hidden=true
@@ -4469,6 +4474,8 @@ surface42.onpointermove=e=>{
  const [x,y]=at42(e)
  if(!drag42){
   const item=hit42([x,y])
+  if(item===hover42)return
+  hover42=item
   surface42.style.cursor=item?item.type==='Text'||item.type==='Note'?'text':'move':'default'
   if(!chosen42){outline42.hidden=!item;$('handle42').hidden=true;if(item)place42(outline42,item.box)}
   return
@@ -4476,22 +4483,27 @@ surface42.onpointermove=e=>{
  const g=drag42,[l,t,r,b]=g.item.box
  if(g.resize)g.scale=Math.min(50,Math.max(.02,Math.hypot(x-l,y-t)/Math.max(.01,Math.hypot(g.x-l,g.y-t))))
  else{g.dx=x-g.x;g.dy=y-g.y}
- place42(outline42,[l+g.dx,t+g.dy,l+g.dx+(r-l)*g.scale,t+g.dy+(b-t)*g.scale])
+ pendingBox42=[l+g.dx,t+g.dy,l+g.dx+(r-l)*g.scale,t+g.dy+(b-t)*g.scale]
+ if(!raf42)raf42=requestAnimationFrame(()=>{
+  raf42=0
+  if(pendingBox42)place42(outline42,pendingBox42)
+ })
 }
 surface42.onpointerup=()=>{
+ cancelRaf42()
  const g=drag42;drag42=null
  if(!g)return
  select42(g.item)
  if(Math.hypot(g.dx,g.dy)*z<3&&Math.abs(g.scale-1)<.005)return
  try{move42(g.item,g.dx,g.dy,g.scale)}catch(err){hint42(err.message)}
 }
-surface42.onpointercancel=()=>{drag42=null;select42(chosen42)}
-surface42.onpointerleave=()=>{if(!chosen42)outline42.hidden=true}
+surface42.onpointercancel=()=>{cancelRaf42();drag42=null;select42(chosen42)}
+surface42.onpointerleave=()=>{hover42=null;if(!chosen42)outline42.hidden=true}
 surface42.ondblclick=e=>{if(inline42.hidden)begin42(hit42(at42(e)))}
 c.ondblclick=e=>{
  if(handMode||!page||!$('reviewPanel').hidden)return
  const pos=at42(e)
- inspector(true);toggle42(true)
+ if(!canvasOn42){inspector(true);toggle42(true)}
  const hit=hit42(pos)
  if(hit){select42(hit);begin42(hit)}
  else hint42('No editable text here. For scans, run OCR or use Add text.')

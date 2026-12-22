@@ -6,14 +6,18 @@ function replace(d,i,s,changes){
  let result='',at=0
  for(const [start,end,value] of changes){result+=s.slice(at,start)+' '+value+' ';at=end}
  result+=s.slice(at)
- d.findPage(i).put('Contents',d.addStream(Uint8Array.from(result,c=>c.charCodeAt(0)),{}))
+ function toBytes(str){const out=new Uint8Array(str.length);for(let k=0;k<str.length;k++)out[k]=str.charCodeAt(k);return out}
+ d.findPage(i).put('Contents',d.addStream(toBytes(result),{}))
 }
 function convert(colors,target){
  const input=new M.Pixmap(rgb,[0,0,colors.length,1],false)
+ let output
+ try{
  input.getPixels().set(colors.flat().map(x=>Math.round(255*Math.max(0,Math.min(1,x)))))
- const output=input.convertToColorSpace(target,false),values=output.getPixels().slice()
- input.destroy();output.destroy()
+ output=input.convertToColorSpace(target,false)
+ const values=output.getPixels().slice()
  return colors.map((_,i)=>Array.from(values.slice(i*4,i*4+4),x=>(x/255).toFixed(6)))
+ }finally{output?.destroy();input.destroy()}
 }
 import {convertImages} from './production.js'
 export function convertPage(d,i,target,options={}){
@@ -106,8 +110,8 @@ export function spot(p,canvas,name){
  p.run(dev,M.Matrix.scale(z,z));dev.close();pen.close()
  if(unsupported)throw Error('Masks, tiling or ambiguous colourant names require a separate plate check.')
  canvas.width=pm.getWidth();canvas.height=pm.getHeight()
- const ctx=canvas.getContext('2d'),img=ctx.createImageData(canvas.width,canvas.height),px=pm.getPixels()
- for(let i=0;i<px.length;i++)img.data.set([px[i],px[i],px[i],255],4*i)
+ const ctx=canvas.getContext('2d'),img=ctx.createImageData(canvas.width,canvas.height),px=pm.getPixels(),data=img.data
+ for(let i=0,j=0;i<px.length;i++,j+=4){const v=px[i];data[j]=v;data[j+1]=v;data[j+2]=v;data[j+3]=255}
  ctx.putImageData(img,0,0)
  return [...names]
  }finally{dev.destroy();pen.destroy();pm.destroy()}
@@ -185,8 +189,13 @@ export function composite(canvas,planes,enabled,space=M.ColorSpace.DeviceCMYK){
  const {width,height}=canvas,pm=new M.Pixmap(space,[0,0,width,height],false)
  let out
  try{
-  const px=pm.getPixels()
-  for(let i=0;i<px.length;i++)px[i]=enabled[i%4]?255-planes[i%4][i>>2]:0
+  const px=pm.getPixels(),[p0,p1,p2,p3]=planes,[e0,e1,e2,e3]=enabled
+  for(let p=0,j=0;p<width*height;p++,j+=4){
+   px[j]=e0?255-p0[p]:0
+   px[j+1]=e1?255-p1[p]:0
+   px[j+2]=e2?255-p2[p]:0
+   px[j+3]=e3?255-p3[p]:0
+  }
   out=pm.convertToColorSpace(rgb,false)
   const colors=out.getPixels(),ctx=canvas.getContext('2d'),img=ctx.createImageData(width,height)
   for(let i=0,j=0;i<colors.length;i+=3,j+=4){

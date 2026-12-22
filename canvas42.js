@@ -57,16 +57,23 @@ export function canvasModel(doc,index,page){
  model.hits=model.items.filter(i=>i.box?.every(Number.isFinite)&&i.box[2]>=i.box[0]&&i.box[3]>=i.box[1])
  return model
 }
+function toBytes(str){
+ const out=new Uint8Array(str.length)
+ for(let i=0;i<str.length;i++)out[i]=str.charCodeAt(i)
+ return out
+}
 export function transformCanvas(d,index,model,item,dx,dy,scale=1){
  if(![dx,dy,scale].every(Number.isFinite)||scale<.02||scale>50)throw Error('Check the size and position.')
+ const ctm=item.ctm
+ if(!ctm||Math.abs(ctm[0]*ctm[3]-ctm[1]*ctm[2])<1e-10)throw Error('Object transform is not invertible.')
  const [l,t]=item.box
  const screen=[scale,0,0,scale,dx+l*(1-scale),dy+t*(1-scale)]
- const local=M.Matrix.concat(M.Matrix.concat(item.ctm,screen),M.Matrix.invert(item.ctm))
+ const local=M.Matrix.concat(M.Matrix.concat(ctm,screen),M.Matrix.invert(ctm))
  if(item.type!=='Text')return rewrite(d,index,model,item,{canvasMatrix:local})
  const block=item.block
  if(!block?.end||block.shows!==1||scale!==1)throw Error('Only isolated text lines can be moved.')
  const {s}=model
  const move=sign=>' 1 0 0 1 '+(sign*local[4]).toFixed(7)+' '+(sign*local[5]).toFixed(7)+' cm '
  const out=s.slice(0,block.start)+move(1)+s.slice(block.start,block.end)+move(-1)+s.slice(block.end)
- d.findPage(index).put('Contents',d.addStream(Uint8Array.from(out,c=>c.charCodeAt(0)),{}))
+ d.findPage(index).put('Contents',d.addStream(toBytes(out),{}))
 }

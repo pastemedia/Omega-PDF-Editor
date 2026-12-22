@@ -53,6 +53,7 @@ export async function openInputAsync(bytes,name){
   const cv=document.createElement('canvas');cv.width=w;cv.height=h
   const ctx=cv.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(img,0,0,w,h)
   const pngBlob=await new Promise(resolve=>cv.toBlob(resolve,'image/png'))
+  cv.width=cv.height=0
   if(!pngBlob)throw Error('PNG conversion failed for .'+ext)
   const pngBytes=await pngBlob.arrayBuffer()
   return openInput(pngBytes,name.replace(/\.[^.]+$/,'')+'.png')

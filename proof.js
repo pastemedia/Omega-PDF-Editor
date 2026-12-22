@@ -2,8 +2,8 @@
 import {describeICC} from './pressroom.js'
 import * as M from './node_modules/mupdf/dist/mupdf.js'
 export function profile(bytes,name){
- const tag=i=>String.fromCharCode(...bytes.slice(i,i+4))
- if(bytes.length<132||tag(36)!=='acsp'||tag(16)!=='CMYK'||tag(12)!=='prtr'||new DataView(bytes.buffer,bytes.byteOffset).getUint32(0)!==bytes.length)throw Error('Select a valid CMYK output printer ICC profile.')
+ const tag=i=>String.fromCharCode(...bytes.subarray(i,i+4))
+ if(bytes.length<132||tag(36)!=='acsp'||tag(16)!=='CMYK'||tag(12)!=='prtr'||new DataView(bytes.buffer,bytes.byteOffset,bytes.length).getUint32(0)!==bytes.length)throw Error('Select a valid CMYK output printer ICC profile.')
  const info=describeICC(bytes)
  M.enableICC()
  const space=new M.ColorSpace(bytes,name)

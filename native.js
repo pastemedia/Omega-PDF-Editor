@@ -160,5 +160,7 @@ export function rewrite(d,index,model,item,params){
  }
  if(type==='Path'&&(!params.duplicate||params.remove))content=item.settings.join(' ')+' '+content
  const out=s.slice(0,start)+' '+content+' '+s.slice(end)
- page.put('Contents',d.addStream(Uint8Array.from(out,c=>c.charCodeAt(0)),{}))
+ const bytes=new Uint8Array(out.length)
+ for(let k=0;k<out.length;k++)bytes[k]=out.charCodeAt(k)
+ page.put('Contents',d.addStream(bytes,{}))
 }
