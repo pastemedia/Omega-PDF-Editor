@@ -3,6 +3,7 @@ node_modules/
 *.zip
 *.p12
 *.pfx
+*.cer
 .env
 __pycache__/
 

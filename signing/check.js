@@ -21482,7 +21482,7 @@ function initCryptoEngine() {
 }
 initCryptoEngine();
 
-// check17.mjs
+// check.mjs
 async function checkCMS(data, encoded) {
   const asn = fromBER(encoded);
   if (asn.offset <= 0 || encoded.subarray(asn.offset).some((b) => b !== 0)) throw Error("Unexpected signature container.");
@@ -21490,7 +21490,8 @@ async function checkCMS(data, encoded) {
   if (info.contentType !== "1.2.840.113549.1.7.2") throw Error("Unsupported signature container.");
   const cms = new SignedData({ schema: info.content });
   if (cms.signerInfos.length !== 1 || cms.encapContentInfo.eContent) throw Error("Expected one detached signer.");
-  const result = await cms.verify({ signer: 0, data: data.buffer, checkChain: false, extendedMode: true });
+  const exact = data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
+  const result = await cms.verify({ signer: 0, data: exact, checkChain: false, extendedMode: true });
   if (!result.signatureVerified) throw Error("Signature mismatch.");
   const cert = result.signerCertificate;
   if (!cert) throw Error("Missing signer certificate.");

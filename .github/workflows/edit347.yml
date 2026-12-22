@@ -1,4 +1,4 @@
-name: Omega Press 3.47.0
+name: Omega Press 3.47.1
 on:
   push:
     branches: [main]
@@ -30,6 +30,9 @@ jobs:
       - name: Package Windows x64
         env:
           GH_TOKEN: ${{ github.token }}
+          CODE_SIGN_PFX: ${{ secrets.CODE_SIGN_PFX }}
+          CODE_SIGN_PASSWORD: ${{ secrets.CODE_SIGN_PASSWORD }}
+          SELF_SIGN: ${{ vars.SELF_SIGN || 'true' }}
         run: |
           mkdir ../bundle
           cp release/{setup.nsi,brand.mjs} ../bundle
@@ -56,15 +59,30 @@ jobs:
                   print(f'{op} "$INSTDIR\\{name}"',file=f)
           PY
           makensis -V2 setup.nsi
-          7z t OmegaPress-3.47-Setup-x64.exe
-          zip -qr OmegaPress-3.47-Portable-x64.zip Omega
-          unzip -tq OmegaPress-3.47-Portable-x64.zip
-          sha256sum OmegaPress-3.47-* > OmegaPress-3.47-SHA256.txt
-          mkdir "$GITHUB_WORKSPACE/dist"
-          cp OmegaPress-3.47-* "$GITHUB_WORKSPACE/dist/"
+          if [ -n "$CODE_SIGN_PFX" ]; then
+            sudo apt-get install -y osslsigncode
+            echo "$CODE_SIGN_PFX" | base64 -d > cert.pfx
+            osslsigncode sign -pkcs12 cert.pfx -pass "$CODE_SIGN_PASSWORD" -h sha256 -n "Omega Press PDF" -t http://timestamp.digicert.com -in OmegaPress-3.47.1-Setup-x64.exe -out OmegaPress-3.47.1-Setup-x64.signed.exe
+            mv OmegaPress-3.47.1-Setup-x64.signed.exe OmegaPress-3.47.1-Setup-x64.exe
+            rm -f cert.pfx
+          elif [ "$SELF_SIGN" = "true" ]; then
+            sudo apt-get install -y osslsigncode openssl
+            openssl req -x509 -newkey rsa:2048 -nodes -keyout self.key -out self.crt -days 1095 -subj "/CN=Omega Press PDF" -addext "extendedKeyUsage=codeSigning"
+            osslsigncode sign -certs self.crt -key self.key -h sha256 -n "Omega Press PDF" -in OmegaPress-3.47.1-Setup-x64.exe -out OmegaPress-3.47.1-Setup-x64.signed.exe
+            mv OmegaPress-3.47.1-Setup-x64.signed.exe OmegaPress-3.47.1-Setup-x64.exe
+            mkdir -p "$GITHUB_WORKSPACE/dist"
+            cp self.crt "$GITHUB_WORKSPACE/dist/omega-self-sign.cer"
+            rm -f self.key self.crt
+          fi
+          7z t OmegaPress-3.47.1-Setup-x64.exe
+          zip -qr OmegaPress-3.47.1-Portable-x64.zip Omega
+          unzip -tq OmegaPress-3.47.1-Portable-x64.zip
+          sha256sum OmegaPress-3.47.1-* > OmegaPress-3.47.1-SHA256.txt
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          cp OmegaPress-3.47.1-* "$GITHUB_WORKSPACE/dist/"
       - uses: actions/upload-artifact@v6
         with:
-          name: windows347
+          name: windows3471
           path: dist/*
           retention-days: 3
   publish:
@@ -76,19 +94,20 @@ jobs:
     steps:
       - uses: actions/download-artifact@v7
         with:
-          name: windows347
+          name: windows3471
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum -c *SHA256*
-          gh release create v3.47.0 --target "$GITHUB_SHA" --title "Omega Press PDF 3.47.0" --notes "Double-click a PDF text line to edit it. Repeated and split horizontal lines may use a Latin substitute font. Open a static SVG and choose Edit SVG to change shapes, colours and text, then save a separate vector copy. PDF previews of SVG files remain rasterized. Unsigned Windows x64 build." --draft OmegaPress-3.47-*
-          gh release view v3.47.0 --json assets > assets.json
+          gh release create v3.47.1 --target "$GITHUB_SHA" --title "Omega Press PDF 3.47.1" --notes "Self-signed Windows x64 installer (or CA-signed when CODE_SIGN_PFX is configured), rebuilt signing/check.js with subarray view fix, native Windows >2 MB temp-file DSC verification (release/verify-dsc-win.mjs), standard npm scripts (start/check/test/sign:self), and extracted production ticket helpers into tickets.js. Note: trust omega-self-sign.cer locally to remove Unknown Publisher warnings; public SmartScreen reputation requires a CA-issued OV/EV certificate." --draft OmegaPress-3.47.1-* $([ -f omega-self-sign.cer ] && echo omega-self-sign.cer)
+          gh release view v3.47.1 --json assets > assets.json
           python - <<'PY'
           import hashlib, json, pathlib
-          local={p.name:'sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in pathlib.Path('.').glob('OmegaPress-3.47-*')}
+          files=[*pathlib.Path('.').glob('OmegaPress-3.47.1-*'), *pathlib.Path('.').glob('omega-self-sign.cer')]
+          local={p.name:'sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in files}
           remote={a['name']:a['digest'] for a in json.load(open('assets.json'))['assets']}
-          assert len(local)==3 and local==remote
+          assert len(local)>=3 and local==remote
           PY
-          gh release edit v3.47.0 --draft=false --latest
-          gh release view v3.47.0 --json assets,url,isDraft
+          gh release edit v3.47.1 --draft=false --latest
+          gh release view v3.47.1 --json assets,url,isDraft

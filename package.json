@@ -1,12 +1,18 @@
 {
   "name": "omega-press-pdf", "productName":"Omega Press PDF",
-  "version": "3.47.0",
+  "version": "3.47.1",
   "description": "",
   "main": "main.cjs",
   "keywords": [],
   "author": "",
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "scripts": {
+    "start": "npx electron@45.8.2 .",
+    "check": "node release/tree74.mjs && node release/rip76.mjs && node release/nest53.mjs && node release/line77.mjs && node release/canvas42.mjs",
+    "test": "node release/regression.mjs && node release/verify-dsc-win.mjs",
+    "sign:self": "powershell -NoProfile -ExecutionPolicy Bypass -File release/self-sign.ps1"
+  },
   "dependencies": {
     "mupdf": "1.28.6"
   }
