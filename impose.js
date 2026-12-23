@@ -132,20 +132,71 @@ function placement(plan,j,H){
  const [x,top]=slotOrigin(plan,j)
  return [x,H-top-plan.h]
 }
-export function cutGuides(opt,plan){
- const d=new M.PDFDocument(),H=opt.H*pt
+export function cutGuides(opt,plan,options={}){
+ const includeMarks=Boolean(options.includeMarks)
+ const d=new M.PDFDocument(),W=opt.W*pt,bleedPt=(opt.bleed||0)*pt
+ const dPlaced=plan.scale&&plan.scale!==1?bleedPt*plan.scale:bleedPt
  try{
-  const res={ColorSpace:{Cut:['Separation','CutContour','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[0,1,0,0],N:1}]}}
+  const cutCS=['Separation','CutContour','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[0,1,0,0],N:1}]
+  const regCS=['Separation','All','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[1,1,1,1],N:1}]
+  const res={ColorSpace:includeMarks&&(opt.marks||opt.foldMarks)?{Cut:cutCS,Register:regCS}:{Cut:cutCS}}
   for(const [n,side] of plan.sides.entries()){
-   if(plan.duplex&&n%2)continue
-   const height=plan.lengths?plan.lengths[n]*pt:H
-   let path='q /Cut CS 1 SCN 0.25 w\n'
+   if(plan.duplex&&!includeMarks&&n%2)continue
+   const height=(plan.lengths?.[n]??opt.H)*pt
+   const sideIdx=n+(plan.previewStart||0)
+   const isBack=(opt.book||opt.paired||!opt.mode)&&sideIdx%2===1
+   const shiftX=isBack?(plan.backShiftX||0):0
+   const shiftY=isBack?(plan.backShiftY||0):0
+   const creepDepth=opt.book&&plan.depths?plan.depths[sideIdx]||0:0
+   const creepShift=(plan.creepPt||0)*creepDepth
+   const creepDelta=opt.book&&plan.creepPt?(plan.creepMode==='split'?(creepDepth-0.5)*plan.creepPt:creepShift):0
+   let path=''
+   let cuts=''
+   const flipBack=isBack&&plan.duplexShort&&!opt.paired
+   if(flipBack)path+='q -1 0 0 -1 '+nums([W,height])+' cm\n'
+   path+='q /Cut CS 1 SCN 0.25 w\n'
    if(plan.contour){
     for(const r of plan.bins[n])for(const loop of r.loops??[r.path])path+=polygon57(r,height,loop)+'S\n'
    }else if(plan.circle){
-    for(const r of plan.bins[n])path+=outline(r.x,height-r.y-r.h,r.w,r.h,true)+'S\n'
-   }else side.forEach((_,j)=>{path+=outline(...placement(plan,j,H),plan.w,plan.h,plan.shape==='oval')+'S\n'})
-   d.insertPage(-1,d.addPage([0,0,opt.W*pt,height],0,res,mirror61(path+'Q',opt.W*pt,opt)))
+    for(const r of plan.bins[n])path+=outline(r.x+shiftX,height-r.y-r.h-shiftY,r.w,r.h,true)+'S\n'
+   }else if(plan.bins?.[n]){
+    for(const [j,r] of plan.bins[n].entries()){
+     let x=r.x+shiftX,y=height-r.y-r.h-shiftY
+     if(opt.book&&creepDelta&&plan.creepMode!=='scale')x+=j===0?creepDelta:-creepDelta
+     path+=outline(x,y,r.w,r.h,plan.shape==='oval')+'S\n'
+     if(includeMarks&&opt.marks){
+      if(plan.multi64&&r.trim64)cuts+=marksFor(...r.trim64,dPlaced,false,0)
+      else cuts+=marksFor(x,y,r.w,r.h,dPlaced,opt.book||plan.offset62,plan.offset62?j%2:j)
+     }
+    }
+   }else side.forEach((_,j)=>{
+    let [x,y]=placement(plan,j,height)
+    x+=shiftX;y-=shiftY
+    if(opt.book&&creepDelta&&plan.creepMode!=='scale')x+=j===0?creepDelta:-creepDelta
+    path+=outline(x,y,plan.w,plan.h,plan.shape==='oval')+'S\n'
+    if(includeMarks&&opt.marks)cuts+=marksFor(x,y,plan.w,plan.h,dPlaced,opt.book||plan.offset62,plan.offset62?j%2:j)
+   })
+   path+='Q\n'
+   if(flipBack)path+='Q\n'
+   if(includeMarks){
+    if(opt.foldMarks){
+     path+='q /Register CS 1 SCN 0.35 w [3 3] 0 d '+nums([W/2,0])+' m '+nums([W/2,height])+' l S Q\n'
+    }
+    if(opt.marks){
+     path+='q /Register CS 1 SCN 0.25 w\n'+cuts+target(3*pt,(height+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+target(W-3*pt,(height+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+'Q\n'
+    }
+    if((plan.circle||plan.contour)&&opt.dots56){
+     path+='q 0 0 0 1 k\n'
+     for(const x of [4*pt,W-4*pt])for(const y of [4*pt,height-4*pt])path+=outline(x-2.5*pt,y-2.5*pt,5*pt,5*pt,true)+'f\n'
+     path+='Q\n'
+    }
+    if(plan.dots?.length){
+     path+='q 0 0 0 1 k\n'
+     for(const {x,y,r} of plan.dots)path+=outline(x-r,y-r,2*r,2*r,true)+'f\n'
+     path+='Q\n'
+    }
+   }
+   d.insertPage(-1,d.addPage([0,0,W,height],0,res,mirror61(path,W,opt)))
   }
   const buf=d.saveToBuffer('compress')
   try{return buf.asUint8Array().slice()}finally{buf.destroy()}
@@ -468,6 +519,29 @@ export function sheets(src,opt,plan,baked=false,selected=null){
  content+='q '+clip+nums(m)+' cm /P'+j+' Do Q\n'
  })
  if(isBack&&plan.duplexShort&&!opt.paired)content+='Q\n'
+ if(opt.dieCut){
+  res.ColorSpace={...(res.ColorSpace||{}),Cut:['Separation','CutContour','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[0,1,0,0],N:1}]}
+  if(isBack&&plan.duplexShort&&!opt.paired)content+='q -1 0 0 -1 '+nums([W,H])+' cm\n'
+  content+='q /Cut CS 1 SCN 0.25 w\n'
+  if(plan.contour){
+   for(const r of plan.bins[outputIndex])for(const loop of r.loops??[r.path])content+=polygon57(r,H,loop)+'S\n'
+  }else if(plan.circle){
+   for(const r of plan.bins[outputIndex])content+=outline(r.x+shiftX,H-r.y-r.h-shiftY,r.w,r.h,true)+'S\n'
+  }else if(plan.bins?.[outputIndex]){
+   for(const [j,r] of plan.bins[outputIndex].entries()){
+    let dx=r.x+shiftX,dy=H-r.y-r.h-shiftY
+    if(book&&creepDelta&&plan.creepMode!=='scale')dx+=j===0?creepDelta:-creepDelta
+    content+=outline(dx,dy,r.w,r.h,plan.shape==='oval')+'S\n'
+   }
+  }else side.forEach((_,j)=>{
+   let [dx,dy]=placement(plan,j,H)
+   dx+=shiftX;dy-=shiftY
+   if(book&&creepDelta&&plan.creepMode!=='scale')dx+=j===0?creepDelta:-creepDelta
+   content+=outline(dx,dy,plan.w,plan.h,plan.shape==='oval')+'S\n'
+  })
+  content+='Q\n'
+  if(isBack&&plan.duplexShort&&!opt.paired)content+='Q\n'
+ }
  if(book&&opt.collatingMarks&&isBack){
   const sigIdx=Math.max(0,(plan.groups?.[sideIdx]||1)-1)
   const ch=8*pt,cw=2*pt

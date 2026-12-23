@@ -1265,8 +1265,8 @@ function sheetPlan(){
    mode,unit:imposeUnit,W:dim('sw',1,5000),H:dim('sh',1,5000),itemW:dim('iw34',1,5000),itemH:dim('ih34',1,5000),shape:$('shape34').value,
    orientation:$('orient34').value,margin:dim('margin34',0,500),spacing:dim('space34',0,500),spacingY:$('gapY47').value===''?undefined:dim('gapY47',0,500),bleed:dim('bleed34',0,50),
    dots:$('dots35').checked,fit:$('fit34').value,packing:$('pack34').value,quantity:quantities||$('pack34').value==='full'?1:number('copies33',1,200000),
-   waste:number('waste33',0,100),trim:null,grip:0,marks:false
-   }:{mode,unit:imposeUnit,book,auto,scaleToFit:$('scaleFit').checked,pageW:$('cellW').value===''?0:dim('cellW',0.01,5000),pageH:$('cellH').value===''?0:dim('cellH',0.01,5000),marginLeft:$('mLeft').value===''?null:dim('mLeft',0,1000),marginRight:$('mRight').value===''?null:dim('mRight',0,1000),marginTop:$('mTop').value===''?null:dim('mTop',0,1000),marginBottom:$('mBottom').value===''?null:dim('mBottom',0,1000),padding:dim('cellPad',0,500),gapX:$('gapX').value===''?null:dim('gapX',0,500),gapY:$('gapYGrid').value===''?null:dim('gapYGrid',0,500),binding:$('binding33').value,rtl:$('rtlBook').checked,creep:dim('creep33',0,100),creepMode:$('creepMode').value,collatingMarks:$('collatingMarks').checked,backupMethod:$('backupMethod').value,gridOrder:$('gridOrder').value,cutStackBatch:$('stackBatch').valueAsNumber||0,duplexFlip:$('duplexFlip').value,backShiftX:dim('backShiftX',-500,500),backShiftY:dim('backShiftY',-500,500),foldMarks:$('foldMarks').checked,slugLine:$('slugLine').checked,bar:$('barInk33').checked,rotation:+$('pageRot33').value,turn:(+$('pageRot33').value)%180===90,signature:+$('sig33').value,cols:book||auto?2:number('cols',1,12),rows:book||auto?1:number('rows',1,12),W:dim('sw',1,5000),H:dim('sh',1,5000),bleed:dim('bleed',0,50),trim:$('inset').value===''?null:dim('inset',0,1000),marks:$('marks').checked,grip:dim('grip33',0,500),extra:book?0:dim('extra33',0,500),copies:number('copies33',1,10000000),waste:number('waste33',0,100)}
+   waste:number('waste33',0,100),trim:null,grip:0,marks:false,dieCut:$('dieCut33')?.checked||false
+   }:{mode,unit:imposeUnit,book,auto,scaleToFit:$('scaleFit').checked,pageW:$('cellW').value===''?0:dim('cellW',0.01,5000),pageH:$('cellH').value===''?0:dim('cellH',0.01,5000),marginLeft:$('mLeft').value===''?null:dim('mLeft',0,1000),marginRight:$('mRight').value===''?null:dim('mRight',0,1000),marginTop:$('mTop').value===''?null:dim('mTop',0,1000),marginBottom:$('mBottom').value===''?null:dim('mBottom',0,1000),padding:dim('cellPad',0,500),gapX:$('gapX').value===''?null:dim('gapX',0,500),gapY:$('gapYGrid').value===''?null:dim('gapYGrid',0,500),binding:$('binding33').value,rtl:$('rtlBook').checked,creep:dim('creep33',0,100),creepMode:$('creepMode').value,collatingMarks:$('collatingMarks').checked,backupMethod:$('backupMethod').value,gridOrder:$('gridOrder').value,cutStackBatch:$('stackBatch').valueAsNumber||0,duplexFlip:$('duplexFlip').value,backShiftX:dim('backShiftX',-500,500),backShiftY:dim('backShiftY',-500,500),foldMarks:$('foldMarks').checked,slugLine:$('slugLine').checked,bar:$('barInk33').checked,rotation:+$('pageRot33').value,turn:(+$('pageRot33').value)%180===90,signature:+$('sig33').value,cols:book||auto?2:number('cols',1,12),rows:book||auto?1:number('rows',1,12),W:dim('sw',1,5000),H:dim('sh',1,5000),bleed:dim('bleed',0,50),trim:$('inset').value===''?null:dim('inset',0,1000),marks:$('marks').checked,dieCut:$('dieCut33')?.checked||false,grip:dim('grip33',0,500),extra:book?0:dim('extra33',0,500),copies:number('copies33',1,10000000),waste:number('waste33',0,100)}
   if(digital&&!Number.isInteger(opt.quantity))throw Error("Enter whole copies.")
   if(!digital&&![opt.cols,opt.rows,opt.copies].every(Number.isInteger))throw Error('Use whole rows, columns and copies.')
   if($('useIntent').checked){if(!outputProfile)throw Error('Load a CMYK profile in Print production first.');opt.profile=outputProfile}
@@ -1315,7 +1315,7 @@ function sheetPlan(){
   $('plan').textContent=plan.summary+(digital?'':'\nPrint '+plan.passes.toLocaleString()+' set(s) before extra stock.')
   $('side33').max=plan.sides.length
  }catch(e){$('plan').textContent=e.message}
- for(const id of ['makeSheet','csv33','render33','side33','cut34','ticket36'])$(id).disabled=!sheetJob
+ for(const id of ['makeSheet','csv33','render33','side33','cut34','dieCutMarks','ticket36'])$(id).disabled=!sheetJob
  $('best47').disabled=!sheetJob
  $('best47').hidden=$('press51').value==='offset'
  $('runTicket51').disabled=!sheetJob
@@ -1625,6 +1625,7 @@ click('digital34',()=>{
  $('layout').value='labels';digitalStock();openSheet47()
 })
 click('cut34',()=>sendFile(cutGuides(sheetJob.opt,sheetJob.plan),'-cut-guides.pdf'))
+click('dieCutMarks',()=>sendFile(cutGuides(sheetJob.opt,sheetJob.plan,{includeMarks:true}),'-dieline-with-marks.pdf'))
 $('config33').oninput=e=>{
  if(e.target.id==='flip52')$('duplexFlip').value=e.target.value
  if(['layout','pair51','pairOrder52','scope47'].includes(e.target.id))$('export52').value='all'
@@ -4643,7 +4644,7 @@ $('ticket67').onclick=()=>{
 function fail53(message){
  $('ticket67').disabled=true
  nestJob53=null
- $('steps54').disabled=$('proof54').disabled=$('save53').disabled=$('csv53').disabled=$('prev53').disabled=$('next53').disabled=true
+ $('steps54').disabled=$('dieCutNest').disabled=$('proof54').disabled=$('save53').disabled=$('csv53').disabled=$('prev53').disabled=$('next53').disabled=true
  $('page53').textContent=''
  $('canvas53').hidden=true
  $('message53').textContent=message
@@ -4709,7 +4710,7 @@ function preview53(){
   cv.hidden=false
   $('page53').textContent=(plan.roll?'Panel ':'Sheet ')+(1+Math.floor(n/(plan.duplex?2:1)))+' of '+plan.sheetCount+(plan.duplex?(n%2?' · Back':' · Front'):'')
   $('prev53').disabled=!n;$('next53').disabled=n===plan.bins.length-1
-  $('steps54').disabled=$('proof54').disabled=$('save53').disabled=$('csv53').disabled=false
+  $('steps54').disabled=$('dieCutNest').disabled=$('proof54').disabled=$('save53').disabled=$('csv53').disabled=false
   if(plan.cover65){
    $('page53').textContent=plan.order
    $('save53').textContent=plan.case66?(plan.template?'Save template PDF':'Save case PDF'):'Save cover PDF'
@@ -4934,6 +4935,11 @@ click('proof54',()=>{
  if(plan.cover65)return sendFile(sheets(src,{...opt,guide65:true},plan,true),'-cover-guide.pdf')
  if(plan.offset62)return sendFile(sheets(src,{...opt,guide69:true},plan,true,[first,first+(plan.duplex?1:0)]),plan.multi64?'-signature-proof.pdf':'-folio-proof.pdf')
  try{sendFile(sheets(src,inkOptions60(opt),plan,true,plan.duplex?[first,first+1]:[first]),opt.mirror61?'-mirrored-proof.pdf':'-nested-proof.pdf')}
+ catch(e){$('message53').textContent=e.message}
+})
+click('dieCutNest',()=>{
+ if(!nestJob53)return
+ try{sendFile(cutGuides(nestJob53.opt,nestJob53.plan,{includeMarks:true}),nestJob53.opt.mirror61?'-mirrored-dieline-marks.pdf':'-dieline-marks.pdf')}
  catch(e){$('message53').textContent=e.message}
 })
 click('steps54',()=>{
