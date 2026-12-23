@@ -7,7 +7,7 @@ for(const group of R.Resource.IconGroupEntry.fromEntries(resources.entries)){
  R.Resource.IconGroupEntry.replaceIconsForResource(resources.entries,group.id,group.lang,icons)
 }
 for(const v of R.Resource.VersionInfo.fromEntries(resources.entries)){
- v.setFileVersion(3,47,3,0,1033);v.setProductVersion(3,47,3,0,1033)
+ v.setFileVersion(3,48,0,0,1033);v.setProductVersion(3,48,0,0,1033)
  for(const lang of v.getAllLanguagesForStringValues()){
  v.setStringValues(lang,{CompanyName:'Omega Press',ProductName:'Omega Press PDF',FileDescription:'Omega Press PDF',InternalName:'OmegaPress',OriginalFilename:'OmegaPress.exe'})
  }

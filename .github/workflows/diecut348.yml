@@ -2,7 +2,8 @@ name: Omega Press 3.48.0
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/diecut348.yml']
+    paths: ['.github/workflows/diecut348.yml', 'package-lock.json']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
