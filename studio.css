@@ -168,7 +168,7 @@ nav input#query{
 nav input#query:focus{background:var(--paper);border-color:var(--focus)}
 
 /* Document Viewport & Paper */
-#view{background:var(--bg)}
+#view{background:var(--bg);overscroll-behavior:contain;scroll-behavior:auto}
 #paper{
  background:#fff;
  border-radius:2px;

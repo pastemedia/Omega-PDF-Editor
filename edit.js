@@ -202,9 +202,20 @@ function applyCrop45(){
   status('Cropped '+ids.length+' page(s) · '+size(page.getBounds())+' · Ctrl+Z to undo')
  }catch(e){status(e.message);$('cropNote').classList.add('invalid');$('cropNote').textContent=e.message}
 }
-let inkTimer
+let inkTimer,inkIdle=0
+function cancelInk(){clearTimeout(inkTimer);if(inkIdle&&typeof cancelIdleCallback==='function'){cancelIdleCallback(inkIdle);inkIdle=0}}
+function shouldCheckInk(){return $('details')&&!$('details').hidden&&!document.body.classList.contains('sideFold')}
+function scheduleInk(){
+ cancelInk()
+ if(!shouldCheckInk())return
+ const run=()=>{inkIdle=0;if(shouldCheckInk()&&page&&!pix)ensureInk()}
+ inkTimer=setTimeout(()=>{
+  if(typeof requestIdleCallback==='function')inkIdle=requestIdleCallback(run,{timeout:600})
+  else run()
+ },300)
+}
 function ensureInk(){
- clearTimeout(inkTimer)
+ cancelInk()
  if(!page||pix)return
  try{
   pix=page.toPixmap(M.Matrix.scale(z,z),outputProfile?.space??M.ColorSpace.DeviceCMYK,false)
@@ -222,7 +233,7 @@ function render(fit=false){
  if(!doc)return
  const preserveCrop=rect&&tool()===0&&displayed45?.doc===doc&&displayed45.idx===idx
  displayed45={doc,idx}
- clearTimeout(inkTimer);reset();page?.destroy();pix?.destroy();pix=page=null
+ cancelInk();reset();page?.destroy();pix?.destroy();pix=page=null
  page=doc.loadPage(idx)
  const [x,y,a,b]=page.getBounds(),w=a-x,h=b-y
  const inches=points=>Number((points/72).toFixed(3))
@@ -241,8 +252,8 @@ function render(fit=false){
    ctx.putImageData(new ImageData(rgb.getPixels(),c.width,c.height),0,0)
    ctx.globalCompositeOperation='destination-over';ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height)
   }finally{rgb.destroy()}
-  $('peak').textContent='Checking ink…'
-  inkTimer=setTimeout(ensureInk,150)
+  if(shouldCheckInk()){$('peak').textContent='Checking ink…';scheduleInk()}
+  else $('peak').textContent='Open Inspector to check ink'
  }
  $('zoom').textContent=Math.round(z*100)+'%';$('num').value=idx+1;$('count').textContent='/ '+doc.countPages()
  dimensions45();if(preserveCrop)preview45();else cropFields45()
@@ -275,6 +286,10 @@ async function loadFile(f){
  if(!f)return
  let d
  try{
+ if(f.size>32*1024*1024){
+  status('Opening '+f.name+' ('+(f.size/1048576).toFixed(0)+' MB)…')
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+ }
  d=await openInputAsync(await f.arrayBuffer(),f.name)
  if(d.needsPassword()){const locked=d;d=null;d=await unlock(locked)}
  if(d.needsPassword()||!d.countPages())throw Error('Open an unlocked PDF with at least one page.')
@@ -1748,15 +1763,36 @@ click('makeSheet',()=>{
 
 import {recognize} from './searchable.js'
 async function unlock(d){
- const dlg=$('unlock')
- dlg.returnValue='';dlg.showModal()
- await new Promise(resolve=>dlg.onclose=resolve)
- const pw=$('key').value;$('key').value=''
+ const dlg=$('unlock'),input=$('key'),msg=$('unlockMsg'),show=$('showKey')
+ const toggleShow=()=>{input.type=show.checked?'text':'password'}
+ show.checked=false;input.type='password';input.value='';msg.textContent=''
+ show.onchange=toggleShow
+ let keep=false
  try{
- if(dlg.returnValue!=='ok'||!(d.authenticatePassword(pw)&4))throw Error('Owner password required for editing.')
- const buf=d.saveToBuffer('encrypt=none')
- try{return openBytes(buf.asUint8Array().slice())}finally{buf.destroy()}
- }finally{d.destroy()}
+  while(true){
+   dlg.returnValue=''
+   dlg.showModal()
+   input.focus()
+   await new Promise(resolve=>dlg.onclose=resolve)
+   const pw=input.value;input.value=''
+   if(dlg.returnValue!=='ok')throw Error('Password entry cancelled.')
+   const auth=d.authenticatePassword(pw)
+   if(!auth){
+    msg.textContent='Incorrect password. Please try again.'
+    continue
+   }
+   if(auth&4){
+    const buf=d.saveToBuffer('encrypt=none')
+    try{return openBytes(buf.asUint8Array().slice())}finally{buf.destroy()}
+   }
+   keep=true
+   status('Opened password-protected PDF (view/print mode).')
+   return d
+  }
+ }finally{
+  show.onchange=null;input.value='';input.type='password';msg.textContent=''
+  if(!keep)d.destroy()
+ }
 }
 let search48=null,timer48
 function clearFind48(close=false){
@@ -1947,6 +1983,8 @@ function inspector(edit){
  $('reviewPanel').hidden=true;$('reviewMode').classList.remove('chosen')
  $('details').hidden=edit;$('editingPanel').hidden=!edit;wmDraw()
  $('info').classList.toggle('chosen',!edit);$('modify').classList.toggle('chosen',edit)
+ if(edit)cancelInk()
+ else if(page&&!pix&&!$('channel').selectedIndex){$('peak').textContent='Checking ink…';scheduleInk()}
 }
 click('info',()=>inspector(false));click('modify',()=>inspector(true))
 function stash(){
@@ -2032,13 +2070,15 @@ click('density43',()=>{
  $('density43').setAttribute('aria-pressed',String(small))
  if(doc)watcher.update(doc,idx)
 })
+let lastTabSig=''
 function refreshStudio(){
  $('editSvg77').hidden=!active.svgFile
  if(!$('reviewPanel').hidden)refreshReview()
  document.title=(dirty?'• ':'')+filename+' — Omega Press PDF'
  active.filename=filename;active.dirty=dirty
  $('undo').disabled=!history.length;$('redo').disabled=!redoStack.length
- drawTabs()
+ const tabSig=tabs.map(t=>(t===active?'*':'')+t.filename+':'+(t.dirty?1:0)).join('|')
+ if(tabSig!==lastTabSig){lastTabSig=tabSig;drawTabs()}
  selectionUI()
  $('railCount43').textContent=doc.countPages()
  watcher.update(doc,idx)
@@ -3384,22 +3424,66 @@ click('fullscreenBtn',()=>{
  else document.documentElement.requestFullscreen?.()
 })
 let wheelZoomJob=0,pendingZoomFactor=1,wheelAnchor={x:0,y:0}
+let wheelEdgeAccum=0,wheelEdgeReset=0,wheelPageLockUntil=0
 v.addEventListener('wheel',e=>{
- if(!doc||(!e.ctrlKey&&!e.metaKey))return
- e.preventDefault()
- pendingZoomFactor*=e.deltaY<0?1.12:1/1.12
- wheelAnchor={x:e.offsetX,y:e.offsetY}
- if(wheelZoomJob)return
- wheelZoomJob=requestAnimationFrame(()=>{
-  wheelZoomJob=0
-  const factor=pendingZoomFactor;pendingZoomFactor=1
-  const ratioX=(v.scrollLeft+wheelAnchor.x)/(c.width||1)
-  const ratioY=(v.scrollTop+wheelAnchor.y)/(c.height||1)
-  z*=factor;render()
-  v.scrollLeft=Math.max(0,ratioX*c.width-wheelAnchor.x)
-  v.scrollTop=Math.max(0,ratioY*c.height-wheelAnchor.y)
- })
+ if(!doc)return
+ if(e.ctrlKey||e.metaKey){
+  e.preventDefault()
+  pendingZoomFactor*=e.deltaY<0?1.12:1/1.12
+  wheelAnchor={x:e.offsetX,y:e.offsetY}
+  if(wheelZoomJob)return
+  wheelZoomJob=requestAnimationFrame(()=>{
+   wheelZoomJob=0
+   const factor=pendingZoomFactor;pendingZoomFactor=1
+   const ratioX=(v.scrollLeft+wheelAnchor.x)/(c.width||1)
+   const ratioY=(v.scrollTop+wheelAnchor.y)/(c.height||1)
+   z*=factor;render()
+   v.scrollLeft=Math.max(0,ratioX*c.width-wheelAnchor.x)
+   v.scrollTop=Math.max(0,ratioY*c.height-wheelAnchor.y)
+  })
+  return
+ }
+ // Smooth continuous page reading at top/bottom viewport edges
+ if(e.shiftKey||e.altKey||!e.deltaY||Math.abs(e.deltaX)>Math.abs(e.deltaY)||document.querySelector('dialog[open]'))return
+ const maxScroll=Math.max(0,v.scrollHeight-v.clientHeight)
+ const atTop=v.scrollTop<=2
+ const atBottom=v.scrollTop>=maxScroll-2
+ const fitsPage=maxScroll<=4
+ const goingDown=e.deltaY>0
+ if(!fitsPage&&!((goingDown&&atBottom)||(!goingDown&&atTop))){wheelEdgeAccum=0;return}
+ const now=performance.now()
+ if(now<wheelPageLockUntil){e.preventDefault();return}
+ if((goingDown&&wheelEdgeAccum<0)||(!goingDown&&wheelEdgeAccum>0))wheelEdgeAccum=0
+ wheelEdgeAccum+=e.deltaY
+ clearTimeout(wheelEdgeReset)
+ wheelEdgeReset=setTimeout(()=>{wheelEdgeAccum=0},220)
+ if(Math.abs(wheelEdgeAccum)<60)return
+ wheelEdgeAccum=0
+ if(goingDown&&idx<doc.countPages()-1){
+  e.preventDefault()
+  wheelPageLockUntil=now+260
+  go(idx+1)
+ }else if(!goingDown&&idx>0){
+  e.preventDefault()
+  wheelPageLockUntil=now+260
+  go(idx-1,true)
+  v.scrollTop=Math.max(0,v.scrollHeight-v.clientHeight)
+ }
 },{passive:false})
+window.addEventListener('keydown',e=>{
+ if(!doc||e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||e.isComposing)return
+ if(e.target.matches('input,textarea,select,[contenteditable="true"]')||canvasOn42)return
+ if(e.key==='Home'){e.preventDefault();go(0)}
+ else if(e.key==='End'){e.preventDefault();go(doc.countPages()-1)}
+ else if(e.key==='ArrowDown'){
+  const maxScroll=Math.max(0,v.scrollHeight-v.clientHeight)
+  if(v.scrollTop>=maxScroll-2&&idx<doc.countPages()-1){e.preventDefault();go(idx+1)}
+  else{e.preventDefault();v.scrollTop=Math.min(maxScroll,v.scrollTop+80)}
+ }else if(e.key==='ArrowUp'){
+  if(v.scrollTop<=2&&idx>0){e.preventDefault();go(idx-1,true);v.scrollTop=Math.max(0,v.scrollHeight-v.clientHeight)}
+  else{e.preventDefault();v.scrollTop=Math.max(0,v.scrollTop-80)}
+ }
+})
 
 // Search all pages drawer
 function runSearchAll(){
