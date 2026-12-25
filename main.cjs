@@ -22,7 +22,7 @@ async function deliver(){
  const {file,combine}=pending.shift()
  try{
  const info=await fs.stat(file)
- if(!info.isFile()||info.size>256*1024*1024)throw Error('Open local files up to 256 MB from Explorer.')
+ if(!info.isFile()||info.size>1024*1024*1024)throw Error('Open local files up to 1 GB from Explorer.')
  const data=await fs.readFile(file)
  if(win.isDestroyed())return
  win.webContents.send('open-pdf',path.basename(file),data,combine)

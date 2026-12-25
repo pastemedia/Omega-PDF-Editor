@@ -2697,14 +2697,58 @@ function formatOptions(){
  pdf:'Lossy JPEG pages replace all page content. Text, interactive objects, vector detail and print colours are lost. Use PDF tools for lossless optimization.',
  print:'Print rendered RGB pages using your system dialog. Check paper orientation, margins and scaling before printing.'
  })[fmt]||'RGB rendering of each visible page at the selected resolution.'
- $('runExport').textContent=fmt==='print'?'Prepare print dialog':'Export'
+ $('printPreviewBox').hidden=fmt!=='print'
+ $('runExport').textContent=fmt==='print'?'Print now':'Export'
  $('conversionProgress').textContent=''
+ if(fmt==='print')renderPrintPreview()
 }
+let ppIndex=0
+function printPreviewPages(){
+ if(!doc)return []
+ const scope=$('batch').selectedIndex
+ if(scope===1)return [{d:doc,i:idx,label:active?.filename||''}]
+ const jobs=scope===2?[...tabs]:[active]
+ const list=[]
+ for(const t of jobs){
+  const d=t===active?doc:t.doc
+  if(!d)continue
+  const n=d.countPages()
+  for(let i=0;i<n;i++)list.push({d,i,label:t.filename||''})
+ }
+ return list
+}
+function renderPrintPreview(){
+ const box=$('printPreviewBox'),cv=$('ppCanvas'),info=$('ppInfo')
+ if(!box||box.hidden||!doc)return
+ const list=printPreviewPages()
+ if(!list.length){info.textContent='No pages';return}
+ ppIndex=Math.max(0,Math.min(ppIndex,list.length-1))
+ const {d,i}=list[ppIndex]
+ let p,pm
+ try{
+  p=d.loadPage(i)
+  const [,,w,h]=p.getBounds()
+  const scale=Math.min(1.5,380/Math.max(w,1),240/Math.max(h,1))
+  pm=p.toPixmap(M.Matrix.scale(scale,scale),M.ColorSpace.DeviceRGB,false)
+  cv.width=pm.getWidth();cv.height=pm.getHeight()
+  const ctx=cv.getContext('2d'),img=ctx.createImageData(cv.width,cv.height),px=pm.getPixels(),data=img.data
+  for(let k=0,j=0;k<px.length;k+=3,j+=4){data[j]=px[k];data[j+1]=px[k+1];data[j+2]=px[k+2];data[j+3]=255}
+  ctx.putImageData(img,0,0)
+  const wMm=(w*25.4/72).toFixed(0),hMm=(h*25.4/72).toFixed(0)
+  info.textContent=`Page ${ppIndex+1} / ${list.length} · ${wMm} × ${hMm} mm (${w>h?'Landscape':'Portrait'})`
+  $('ppPrev').disabled=ppIndex===0
+  $('ppNext').disabled=ppIndex===list.length-1
+ }catch(e){info.textContent='Preview unavailable: '+e.message}
+ finally{pm?.destroy();p?.destroy()}
+}
+click('ppPrev',()=>{if(ppIndex>0){ppIndex--;renderPrintPreview()}})
+click('ppNext',()=>{ppIndex++;renderPrintPreview()})
+$('batch').onchange=()=>{if($('format').value==='print'){ppIndex=0;renderPrintPreview()}}
 function openExport(print){
  if(!doc)return status('Open a PDF or image first.')
  $('size38').value='original';$('mirror38').checked=$('lock38').checked=false
  $('width38').value=$('height38').value='';$('fit38').value='fit'
- if(print)$('format').value='print'
+ if(print){$('format').value='print';ppIndex=$('batch').selectedIndex===1?0:idx}
  formatOptions();$('converter').showModal()
 }
 click('exportMenu',()=>openExport(false))
@@ -2720,20 +2764,40 @@ window.addEventListener('keydown',e=>{
 let previousPrint
 async function printImages(images){
  previousPrint?.()
+ if(!images.length)throw Error('No pages to print.')
  const layer=document.createElement('div')
  layer.id='printPages';document.body.append(layer)
- const clear=()=>{window.removeEventListener("afterprint",clear);if(previousPrint===clear)previousPrint=null;for(const img of layer.children)URL.revokeObjectURL(img.src);layer.remove()}
+ const style=document.createElement('style')
+ style.id='printPageStyle'
+ const w0=images[0].w,h0=images[0].h
+ const sameSize=images.every(im=>Math.abs(im.w-w0)<1&&Math.abs(im.h-h0)<1)
+ if(sameSize)style.textContent=`@media print{@page{size:${w0.toFixed(2)}pt ${h0.toFixed(2)}pt;margin:0}}`
+ else if(images.every(im=>im.w>im.h))style.textContent='@media print{@page{size:landscape;margin:0}}'
+ else style.textContent='@media print{@page{margin:0}}'
+ document.head.append(style)
+ let timer=0
+ const clear=()=>{
+  if(timer){clearTimeout(timer);timer=0}
+  window.removeEventListener('afterprint',clear)
+  if(previousPrint===clear)previousPrint=null
+  for(const wrap of layer.children){const img=wrap.querySelector('img');if(img?.src)URL.revokeObjectURL(img.src)}
+  layer.remove();style.remove()
+ }
  previousPrint=clear
  try{
  for(const {data,w,h} of images){
- const img=new Image()
- img.src=URL.createObjectURL(new Blob([data],{type:'image/png'}))
- img.style.width=w+'pt';img.style.height=h+'pt'
- layer.append(img);await img.decode()
+  const wrap=document.createElement('div')
+  wrap.className='printPage'
+  const img=new Image()
+  img.src=URL.createObjectURL(new Blob([data],{type:'image/jpeg'}))
+  img.style.aspectRatio=`${w} / ${h}`
+  wrap.append(img);layer.append(wrap)
+  await img.decode()
  }
  $('converter').close()
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
  window.addEventListener('afterprint',clear,{once:true})
+ timer=setTimeout(clear,60000)
  window.print()
  }catch(e){clear();throw e}
 }
@@ -2767,10 +2831,11 @@ click('runExport',async()=>{
  const ids=scope===1?[idx]:Array.from({length:d.countPages()},(_,i)=>i)
  await convert(d,ids,base,fmt,+$('outputDpi').value,+$('quality').value,(name,data,w,h)=>{
  total+=data.length
- if(fmt!=='tiff'&&total>192000000)throw Error('Output exceeds 192 MB. Reduce the selection or resolution.')
+ const maxTotal=fmt==='print'?512*1024*1024:192000000
+ if(fmt!=='tiff'&&total>maxTotal)throw Error('Output exceeds '+(fmt==='print'?'512':'192')+' MB. Reduce the selection or resolution.')
  if(fmt==='print'){
  printArea+=w*h
- if(printArea>80000000*(72/+$('outputDpi').value)**2)throw Error('Print job too large. Lower the resolution.')
+ if(printArea>160000000*(72/+$('outputDpi').value)**2)throw Error('Print job too large. Lower the resolution.')
  images.push({data,w,h})
  }else files[name]=data
  },s=>{if(abortExport)throw Error('Cancelled.');progress(t.filename+' · '+s)},{sink,rip:$('rip76').checked,size:dimensions38(),mirror:$('mirror38').checked,mode:$('colour37').value,target:outputProfile,combined:$('layout37').value==='combined',compressed:$('zip37').value==='deflate'})

@@ -88,6 +88,8 @@ export async function convert(d,ids,base,fmt,dpi,quality,add,notify,options){
  const im=out.addStream(pm.asJPEG(quality),{Type:'XObject',Subtype:'Image',Width:pm.getWidth(),Height:pm.getHeight(),BitsPerComponent:8,ColorSpace:'DeviceRGB'})
  im.put('Filter','DCTDecode')
  out.insertPage(-1,out.addPage([0,0,w,h],0,{XObject:{Photo:im}},'q '+w.toFixed(5)+' 0 0 '+h.toFixed(5)+' 0 0 cm /Photo Do Q'))
+ }else if(fmt==='print'){
+ add(name+'.jpg',pm.asJPEG(92),w,h)
  }else add(name+'.'+fmt,fmt==='jpg'?pm.asJPEG(quality):pm.asPNG(),w,h)
  }finally{pm.destroy()}
  }finally{p.destroy()}

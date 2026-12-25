@@ -645,12 +645,24 @@ body.handMode #view.panning,body.handMode #view.panning #paper canvas#page{curso
 
 /* Print & Responsive Rules */
 #printPages{display:none}
+#printPreviewBox{
+ margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:10px;
+ background:var(--hover);display:flex;flex-direction:column;align-items:center;gap:8px;
+}
+#printPreviewBox .ppBar{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--minor)}
+#printPreviewBox .ppBar button{padding:3px 10px}
+#ppCanvas{max-width:100%;max-height:260px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12);border-radius:3px}
 @media print{
  body>*:not(#printPages){display:none!important}
- html,body{display:block!important;margin:0;height:auto;overflow:visible;background:#fff}
- #printPages{display:block}
- #printPages img{display:block;max-width:100%;max-height:100vh;object-fit:contain;break-after:page}
- #printPages img:last-child{break-after:auto}
+ html,body{display:block!important;margin:0!important;padding:0!important;height:auto!important;overflow:visible!important;background:#fff!important}
+ #printPages{display:block!important;margin:0;padding:0}
+ #printPages .printPage{
+  width:100vw;height:100vh;margin:0;padding:0;box-sizing:border-box;
+  display:flex;align-items:center;justify-content:center;overflow:hidden;
+  page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;
+ }
+ #printPages .printPage:last-child{page-break-after:auto;break-after:auto}
+ #printPages .printPage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
  @page{margin:0}
 }
 [hidden],#attributes [hidden],#converter [hidden],#sheet #config33 [hidden]{display:none!important}
