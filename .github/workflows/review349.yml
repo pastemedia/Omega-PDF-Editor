@@ -1,0 +1,92 @@
+name: Omega Press 3.49.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review349.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Verify source and build checks
+        run: |
+          npm ci --ignore-scripts
+          node release/tree74.mjs
+          node release/rip76.mjs
+          node release/nest53.mjs
+          node release/regression.mjs
+          node release/mirror61.mjs
+          node release/canvas42.mjs
+          node release/review349.mjs
+      - name: Package Windows x64
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir ../bundle
+          cp release/{setup.nsi,brand.mjs} ../bundle
+          gh release download v3.48.2 -p '*Portable*' -p '*SHA256*' -D ../bundle
+          cd ../bundle
+          sha256sum -c *SHA256* --ignore-missing
+          unzip -q *zip
+          mv Omega/OmegaPress.exe electron.exe
+          git -C "$GITHUB_WORKSPACE" archive HEAD -- . ':!.github' | tar xf - -C Omega/resources/app
+          (cd Omega/resources/app && node release/tree74.mjs && node release/rip76.mjs && node release/line77.mjs)
+          npm install --ignore-scripts resedit@2.0.3
+          node brand.mjs
+          sudo apt-get update -qq
+          sudo apt-get install -y nsis libgs-common
+          node Omega/resources/app/release/icc76.mjs
+          python - <<'PY'
+          from pathlib import Path
+          root=Path('Omega')
+          with open('manifest.nsh','w',encoding='utf-8-sig') as f:
+              for p in sorted(root.rglob('*'),key=lambda p:len(p.parts),reverse=True):
+                  name=str(p.relative_to(root)).replace('/','\\').replace(chr(36),chr(36)*2)
+                  assert '"' not in name
+                  op='RMDir' if p.is_dir() else 'Delete'
+                  print(f'{op} "$INSTDIR\\{name}"',file=f)
+          PY
+          makensis -V2 setup.nsi
+          7z t OmegaPress-3.49.0-Setup-x64.exe
+          zip -qr OmegaPress-3.49.0-Portable-x64.zip Omega
+          unzip -tq OmegaPress-3.49.0-Portable-x64.zip
+          sha256sum OmegaPress-3.49.0-* > OmegaPress-3.49.0-SHA256.txt
+          mkdir "$GITHUB_WORKSPACE/dist"
+          cp OmegaPress-3.49.0-* "$GITHUB_WORKSPACE/dist/"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows3490
+          path: dist/*
+          retention-days: 3
+  publish:
+    needs: build
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: windows3490
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c *SHA256*
+          gh release create v3.49.0 --target "$GITHUB_SHA" --title "Omega Press PDF 3.49.0" --notes "Implemented streaming zero-copy large-file opens via one-time local protocol URLs, bounded LRU page caching with idle neighbor prefetch, and a lazy continuous scroll reading mode (M shortcut) with Ctrl+Wheel anchor fixes. Enhanced direct Print & Print Preview with page ranges, lossless PNG / JPEG quality choice, 600 dpi option, mixed-orientation @page rules, and redaction warnings. Enforced read-only mode for user-password PDFs across editing and export tools. Added visible DSC signature stamps with page/corner placement, Reason, and Location plus multi-signature verification up to 512 MB. Added cover/case Crease spot separations, selected-side dieline export, and duplex short-edge crop-mark flipping. Unsigned Windows x64 build." --draft OmegaPress-3.49.0-*
+          gh release view v3.49.0 --json assets > assets.json
+          python - <<'PY'
+          import hashlib, json, pathlib
+          local={p.name:'sha256:'+hashlib.file_digest(p.open('rb'),'sha256').hexdigest() for p in pathlib.Path('.').glob('OmegaPress-3.49.0-*')}
+          remote={a['name']:a['digest'] for a in json.load(open('assets.json'))['assets']}
+          assert len(local)==3 and local==remote
+          PY
+          gh release edit v3.49.0 --draft=false --latest
+          gh release view v3.49.0 --json assets,url,isDraft

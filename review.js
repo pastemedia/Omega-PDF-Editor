@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import * as M from './node_modules/mupdf/dist/mupdf.js'
-function widget(d,p,rect,name,kind,value){
+function widget(d,p,rect,name,kind,value,ap=null){
  const root=d.getTrailer().get('Root'),page=p.getObject()
  if(root.get('AcroForm').isNull())root.put('AcroForm',d.newDictionary())
  const form=root.get('AcroForm')
@@ -47,7 +47,7 @@ function widget(d,p,rect,name,kind,value){
  dr.get('Font').put('OmegaHelv',d.addObject({Type:'Font',Subtype:'Type1',BaseFont:'Helvetica',Encoding:'WinAnsiEncoding'}))
  spec.DA=d.newString('/OmegaHelv 12 Tf 0 g');spec.V=d.newString(value)
  spec.MK={BC:[.4,.5,.6],BG:[1]};spec.BS={W:1,S:'S'}
- }else{spec.V=value;form.put('SigFlags',3)}
+ }else{spec.V=value;if(ap)spec.AP={N:ap};form.put('SigFlags',3)}
  const ref=d.addObject(spec)
  fields.push(ref);page.get('Annots').push(ref)
 }
@@ -196,7 +196,32 @@ function binary(bytes){
  for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode(...bytes.subarray(i,i+8192))
  return s
 }
-export function sign(d,bytes,pw,f){
+function sigText(s,max=40){
+ return String(s||'').replace(/[^\x20-\x7e]/g,'?').slice(0,max).replace(/[()\\]/g,'\\$&')
+}
+function signatureStamp(d,signerName,now,reason,location){
+ const lines=[
+  ['B',14,42,7.5,'Digitally signed by'],
+  ['B',14,30,9.5,sigText(signerName||'Digital Signer',30)],
+  ['R',14,19,7,'Date: '+now.toISOString().slice(0,16).replace('T',' ')+' UTC']
+ ]
+ const extra=[reason?'Reason: '+reason:'',location?'Location: '+location:''].filter(Boolean).join('  |  ')
+ if(extra)lines.push(['R',14,9,6.5,sigText(extra,44)])
+ let s='q 0.97 0.98 1 rg 0 0 180 56 re f 0.12 0.36 0.68 RG 1.2 w 0.6 0.6 178.8 54.8 re S 0.12 0.36 0.68 rg 0 0 5 56 re f '
+ for(const [face,x,y,size,text] of lines){
+  s+='0.1 0.16 0.24 rg BT /'+face+' '+size+' Tf 1 0 0 1 '+x+' '+y+' Tm ('+text+') Tj ET '
+ }
+ s+='Q'
+ return d.addStream(s,{Type:'XObject',Subtype:'Form',BBox:[0,0,180,56],Resources:{Font:{
+  B:{Type:'Font',Subtype:'Type1',BaseFont:'Helvetica-Bold',Encoding:'WinAnsiEncoding'},
+  R:{Type:'Font',Subtype:'Type1',BaseFont:'Helvetica',Encoding:'WinAnsiEncoding'}
+ }}})
+}
+function certCN(cert){
+ try{return cert?.subject?.getField?.('CN')?.value||cert?.subject?.attributes?.find(a=>a.shortName==='CN'||a.type==='2.5.4.3')?.value||'Digital Signer'}
+ catch{return 'Digital Signer'}
+}
+export function sign(d,bytes,pw,f,opts={}){
  const store=f.pkcs12.pkcs12FromAsn1(f.asn1.fromDer(binary(bytes)),false,pw)
  const bags=type=>store.getBags({bagType:type})[type]||[]
  const ids=f.pki.oids
@@ -207,7 +232,7 @@ export function sign(d,bytes,pw,f){
  if(!cert)throw Error('Matching certificate missing.')
  const now=new Date()
  if(now<cert.validity.notBefore||now>cert.validity.notAfter)throw Error('Certificate outside its validity period.')
- const {pdf,pos,end,size}=reserveSignature(d,now)
+ const {pdf,pos,end,size}=reserveSignature(d,now,{...opts,signerName:opts.signerName||certCN(cert)})
  const cms=f.pkcs7.createSignedData()
  cms.content=f.util.createBuffer(binary(pdf.subarray(0,pos))+binary(pdf.subarray(end)))
  for(const c of certs)cms.addCertificate(c)
@@ -230,12 +255,31 @@ function findAscii(hay,needle,from=0){
  }
  return -1
 }
-function reserveSignature(d,now){
+function reserveSignature(d,now,opts={}){
  const form=d.getTrailer().get('Root','AcroForm')
  if(!form.isNull()&&form.get('SigFlags').asNumber()&1)throw Error('Use an unsigned original.')
  const size=24576
- const sig=d.addObject({Type:'Sig',Filter:'Adobe.PPKLite',SubFilter:'adbe.pkcs7.detached',ByteRange:[0,1111111111,1222222222,1333333333],Contents:d.newByteString(new Uint8Array(size)),M:d.newString('D:'+now.toISOString().slice(0,19).replace(/[-T:]/g,'')+'Z')})
- const p=d.loadPage(0);widget(d,p,[0,0,0,0],'OmegaSignature','Sig',sig);p.destroy()
+ const spec={Type:'Sig',Filter:'Adobe.PPKLite',SubFilter:'adbe.pkcs7.detached',ByteRange:[0,1111111111,1222222222,1333333333],Contents:d.newByteString(new Uint8Array(size)),M:d.newString('D:'+now.toISOString().slice(0,19).replace(/[-T:]/g,'')+'Z')}
+ if(opts.reason)spec.Reason=d.newString(String(opts.reason).slice(0,80))
+ if(opts.location)spec.Location=d.newString(String(opts.location).slice(0,80))
+ const sig=d.addObject(spec)
+ const pageIdx=opts.visible?Math.max(0,Math.min(d.countPages()-1,(Number(opts.page)||1)-1)):0
+ const p=d.loadPage(pageIdx)
+ try{
+  let rect=[0,0,0,0],ap=null
+  if(opts.visible){
+   const [l,t,r,b]=p.getBounds()
+   const margin=18
+   const w=Math.min(180,Math.max(80,(r-l)-margin*2))
+   const h=Math.min(56,Math.max(36,(b-t)-margin*2))
+   const pos=opts.position||'br'
+   const x=(pos==='bl'||pos==='tl')?l+margin:r-margin-w
+   const y=(pos==='tl'||pos==='tr')?t+margin:b-margin-h
+   rect=[x,y,x+w,y+h]
+   ap=signatureStamp(d,opts.signerName,now,opts.reason,opts.location)
+  }
+  widget(d,p,rect,'OmegaSignature','Sig',sig,ap)
+ }finally{p.destroy()}
  const buf=d.saveToBuffer('compress'),pdf=buf.asUint8Array().slice();buf.destroy()
  const enc=new TextEncoder()
  const rangeSpaced=enc.encode('/ByteRange [0 1111111111 1222222222 1333333333]')
@@ -252,8 +296,8 @@ function reserveSignature(d,now){
  pdf.set(enc.encode(replacement.padEnd(needle.length)),rangePos)
  return {pdf,pos,end,size}
 }
-export async function signWindows(d,id,provider){
- const {pdf,pos,end,size}=reserveSignature(d,new Date())
+export async function signWindows(d,id,provider,opts={}){
+ const {pdf,pos,end,size}=reserveSignature(d,new Date(),opts)
  const content=new Uint8Array(pos+pdf.length-end)
  content.set(pdf.subarray(0,pos));content.set(pdf.subarray(end),pos)
  const cms=await provider('sign',id,content)

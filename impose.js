@@ -134,15 +134,22 @@ function placement(plan,j,H){
 }
 export function cutGuides(opt,plan,options={}){
  const includeMarks=Boolean(options.includeMarks)
- const d=new M.PDFDocument(),W=opt.W*pt,bleedPt=(opt.bleed||0)*pt
+ const d=new M.PDFDocument(),W=(plan.cover65?plan.W:opt.W)*pt,bleedPt=(opt.bleed||0)*pt
  const dPlaced=plan.scale&&plan.scale!==1?bleedPt*plan.scale:bleedPt
  try{
   const cutCS=['Separation','CutContour','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[0,1,0,0],N:1}]
   const regCS=['Separation','All','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[1,1,1,1],N:1}]
-  const res={ColorSpace:includeMarks&&(opt.marks||opt.foldMarks)?{Cut:cutCS,Register:regCS}:{Cut:cutCS}}
-  for(const [n,side] of plan.sides.entries()){
-   if(plan.duplex&&!includeMarks&&n%2)continue
-   const height=(plan.lengths?.[n]??opt.H)*pt
+  const creaseCS=['Separation','Crease','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[1,0,0,0],N:1}]
+  const cs={Cut:cutCS}
+  if(includeMarks&&(opt.marks||opt.foldMarks))cs.Register=regCS
+  if(includeMarks&&plan.cover65)cs.Crease=creaseCS
+  const res={ColorSpace:cs}
+  const indices=options.selected??plan.sides.keys()
+  for(const n of indices){
+   const side=plan.sides[n]
+   if(!side)continue
+   if(plan.duplex&&!includeMarks&&!options.selected&&n%2)continue
+   const height=(plan.lengths?.[n]??(plan.cover65?plan.H:opt.H))*pt
    const sideIdx=n+(plan.previewStart||0)
    const isBack=(opt.book||opt.paired||!opt.mode)&&sideIdx%2===1
    const shiftX=isBack?(plan.backShiftX||0):0
@@ -155,7 +162,10 @@ export function cutGuides(opt,plan,options={}){
    const flipBack=isBack&&plan.duplexShort&&!opt.paired
    if(flipBack)path+='q -1 0 0 -1 '+nums([W,height])+' cm\n'
    path+='q /Cut CS 1 SCN 0.25 w\n'
-   if(plan.contour){
+   if(plan.cover65&&plan.trim){
+    const [tx,ty,tr,tt]=plan.trim
+    path+=outline(tx,ty,tr-tx,tt-ty,false)+'S\n'
+   }else if(plan.contour){
     for(const r of plan.bins[n])for(const loop of r.loops??[r.path])path+=polygon57(r,height,loop)+'S\n'
    }else if(plan.circle){
     for(const r of plan.bins[n])path+=outline(r.x+shiftX,height-r.y-r.h-shiftY,r.w,r.h,true)+'S\n'
@@ -179,11 +189,26 @@ export function cutGuides(opt,plan,options={}){
    path+='Q\n'
    if(flipBack)path+='Q\n'
    if(includeMarks){
+    if(plan.cover65&&plan.trim){
+     const [tx,ty,tr,tt]=plan.trim
+     path+='q /Crease CS 1 SCN 0.35 w [4 3] 0 d\n'
+     if(plan.case66){
+      for(const a of plan.edges)path+=nums([a*pt,ty])+' m '+nums([a*pt,tt])+' l S\n'
+      for(const b of [plan.start,plan.H-plan.start])path+=nums([tx,b*pt])+' m '+nums([tr,b*pt])+' l S\n'
+     }else if(plan.scores){
+      for(const [i,a] of plan.scores.entries()){
+       if((i===0||i===3)&&plan.scores[0]===plan.scores[1])continue
+       path+=nums([a,ty])+' m '+nums([a,tt])+' l S\n'
+      }
+     }
+     path+='Q\n'
+    }
     if(opt.foldMarks){
      path+='q /Register CS 1 SCN 0.35 w [3 3] 0 d '+nums([W/2,0])+' m '+nums([W/2,height])+' l S Q\n'
     }
     if(opt.marks){
-     path+='q /Register CS 1 SCN 0.25 w\n'+cuts+target(3*pt,(height+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+target(W-3*pt,(height+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+'Q\n'
+     const cropBlock=flipBack?'q -1 0 0 -1 '+nums([W,height])+' cm\n'+cuts+'Q\n':cuts
+     path+='q /Register CS 1 SCN 0.25 w\n'+cropBlock+target(3*pt,(height+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+target(W-3*pt,(height+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+'Q\n'
     }
     if((plan.circle||plan.contour)&&opt.dots56){
      path+='q 0 0 0 1 k\n'
@@ -555,7 +580,8 @@ export function sheets(src,opt,plan,baked=false,selected=null){
  }
  if(marks){
  res.ColorSpace={...(res.ColorSpace||{}),Register:['Separation','All','DeviceCMYK',{FunctionType:2,Domain:[0,1],C0:[0,0,0,0],C1:[1,1,1,1],N:1}]}
- content+='q /Register CS 1 SCN 0.25 w\n'+cuts+target(3*pt,(H+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+target(W-3*pt,(H+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+'Q\n'
+ const cropBlock=isBack&&plan.duplexShort&&!opt.paired?'q -1 0 0 -1 '+nums([W,H])+' cm\n'+cuts+'Q\n':cuts
+ content+='q /Register CS 1 SCN 0.25 w\n'+cropBlock+target(3*pt,(H+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+target(W-3*pt,(H+((opt.grip||0)-(opt.bar?9:0))*pt)/2)+'Q\n'
  }
  if(opt.slugLine){
   res.Font={...(res.Font||{}),Slug:{Type:'Font',Subtype:'Type1',BaseFont:'Helvetica',Encoding:'WinAnsiEncoding'}}

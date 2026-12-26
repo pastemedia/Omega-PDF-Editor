@@ -80,7 +80,9 @@ export async function convert(d,ids,base,fmt,dpi,quality,add,notify,options){
  }
  const [,,w,h]=p.getBounds(),z=dpi/72,px=Math.ceil(w*z)*Math.ceil(h*z)
  area+=px
- if(px>30000000||area>160000000)throw Error('Choose fewer pages or a lower resolution.')
+ const maxPx=fmt==='print'?64000000:30000000
+ const maxArea=fmt==='print'?320000000:160000000
+ if(px>maxPx||area>maxArea)throw Error('Choose fewer pages or a lower resolution.')
  const pm=p.toPixmap(M.Matrix.scale(z,z),M.ColorSpace.DeviceRGB,false)
  try{
  pm.setResolution(dpi,dpi)
@@ -89,7 +91,8 @@ export async function convert(d,ids,base,fmt,dpi,quality,add,notify,options){
  im.put('Filter','DCTDecode')
  out.insertPage(-1,out.addPage([0,0,w,h],0,{XObject:{Photo:im}},'q '+w.toFixed(5)+' 0 0 '+h.toFixed(5)+' 0 0 cm /Photo Do Q'))
  }else if(fmt==='print'){
- add(name+'.jpg',pm.asJPEG(92),w,h)
+ if(options?.printFormat==='png')add(name+'.png',pm.asPNG(),w,h)
+ else add(name+'.jpg',pm.asJPEG(92),w,h)
  }else add(name+'.'+fmt,fmt==='jpg'?pm.asJPEG(quality):pm.asPNG(),w,h)
  }finally{pm.destroy()}
  }finally{p.destroy()}

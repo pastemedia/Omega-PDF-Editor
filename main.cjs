@@ -2,6 +2,9 @@
 const {app,BrowserWindow,protocol,dialog,session,shell}=require('electron')
 const path=require('node:path')
 const fs=require('node:fs/promises')
+const fsSync=require('node:fs')
+const {Readable}=require('node:stream')
+const openedFiles=new Map()
 protocol.registerSchemesAsPrivileged([{scheme:'omega',privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}}])
 const pending=[]
 let win,ready=false,sending=false,awaitingOpen=false
@@ -23,9 +26,10 @@ async function deliver(){
  try{
  const info=await fs.stat(file)
  if(!info.isFile()||info.size>1024*1024*1024)throw Error('Open local files up to 1 GB from Explorer.')
- const data=await fs.readFile(file)
- if(win.isDestroyed())return
- win.webContents.send('open-pdf',path.basename(file),data,combine)
+ const token=require('node:crypto').randomUUID()
+ openedFiles.set(token,{file,size:info.size})
+ if(win.isDestroyed()){openedFiles.delete(token);return}
+ win.webContents.send('open-pdf',path.basename(file),{token,size:info.size},combine)
  awaitingOpen=true
  }catch(e){dialog.showErrorBox('Unable to open file',e.message)}
  }
@@ -46,6 +50,16 @@ else{
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true}))
  protocol.handle('omega',async req=>{
  const url=new URL(req.url),key=url.pathname.slice(1)
+ if(url.host==='app'&&key.startsWith('.opened/')){
+  const token=key.slice(8),entry=openedFiles.get(token)
+  openedFiles.delete(token)
+  if(!entry)return new Response(null,{status:404})
+  try{
+   return new Response(Readable.toWeb(fsSync.createReadStream(entry.file)),{
+    headers:{'Content-Type':'application/octet-stream','Content-Length':String(entry.size)}
+   })
+  }catch{return new Response(null,{status:404})}
+ }
  const mime={html:'text/html',css:'text/css',js:'text/javascript',json:'application/json',wasm:'application/wasm',svg:'image/svg+xml',gz:'application/octet-stream'}[path.extname(key).slice(1)]
  if(url.host!=='app'||typeof mime!=='string'||!/^[A-Za-z0-9_./-]+$/.test(key)||key.includes('..'))return new Response(null,{status:403})
  try{return new Response(await fs.readFile(path.join(__dirname,key)),{headers:{'Content-Type':mime}})}
@@ -165,6 +179,7 @@ app.on('web-contents-created',(_,wc)=>{
  wc.on('render-process-gone',()=>{
   if(wc!==win?.webContents)return
   ready=awaitingOpen=false
+  openedFiles.clear()
   void discard()
  })
 })
@@ -183,7 +198,7 @@ ipcMain.handle('windows-dsc',async(event,op,id,bytes,extra=[])=>{
  if(!['list','sign','trust'].includes(op))throw Error('Unknown certificate action.')
  const cert=b=>b instanceof Uint8Array&&b.length>0&&b.length<=65536
  if(op==='trust'&&(!cert(bytes)||!Array.isArray(extra)||extra.length>32||!extra.every(cert)))throw Error('Unsupported certificate set.')
- if(op==='sign'&&(typeof id!=='string'||!/^[0-9A-F]{40}$/.test(id)||!(bytes instanceof Uint8Array)||bytes.length===0||bytes.length>128*1024*1024||Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-'))throw Error('Invalid DSC request or PDF exceeds 128 MB.')
+ if(op==='sign'&&(typeof id!=='string'||!/^[0-9A-F]{40}$/.test(id)||!(bytes instanceof Uint8Array)||bytes.length===0||bytes.length>512*1024*1024||Buffer.from(bytes.subarray(0,5)).toString()!=='%PDF-'))throw Error('Invalid DSC request or PDF exceeds 512 MB.')
  dscBusy=true
  let tempFile=null
  try{
