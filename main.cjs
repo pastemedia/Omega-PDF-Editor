@@ -17,6 +17,15 @@ function enqueue(argv,cwd){
  }
  deliver()
 }
+function closeOpened(token){
+ const entry=openedFiles.get(token)
+ if(!entry)return
+ openedFiles.delete(token)
+ if(entry.handle){
+  const h=entry.handle;entry.handle=null
+  h.close().catch(()=>{})
+ }
+}
 async function deliver(){
  if(!ready||sending||awaitingOpen)return
  sending=true
@@ -28,10 +37,10 @@ async function deliver(){
  const maxOpen=/\.tiff?$/i.test(file)?4*1024*1024*1024:1024*1024*1024
  if(!info.isFile()||info.size>maxOpen)throw Error(/\.tiff?$/i.test(file)?'Open local TIFF files up to 4 GB from Explorer.':'Open local files up to 1 GB from Explorer.')
  const now=Date.now()
- for(const [k,v] of openedFiles)if(now-v.ts>15*60*1000)openedFiles.delete(k)
+ for(const [k,v] of openedFiles)if(now-v.ts>15*60*1000)closeOpened(k)
  const token=require('node:crypto').randomUUID()
- openedFiles.set(token,{file,size:info.size,ts:now})
- if(win.isDestroyed()){openedFiles.delete(token);return}
+ openedFiles.set(token,{file,size:info.size,ts:now,handle:null})
+ if(win.isDestroyed()){closeOpened(token);return}
  win.webContents.send('open-pdf',path.basename(file),{token,size:info.size},combine)
  awaitingOpen=true
  }catch(e){dialog.showErrorBox('Unable to open file',e.message)}
@@ -56,7 +65,7 @@ else{
  if(url.host==='app'&&key.startsWith('.opened/')){
   const token=key.slice(8)
   if(req.method==='DELETE'){
-   openedFiles.delete(token)
+   closeOpened(token)
    return new Response(null,{status:204})
   }
   const entry=openedFiles.get(token)
@@ -71,21 +80,32 @@ else{
     return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+entry.size}})
    }
    try{
-    return new Response(Readable.toWeb(fsSync.createReadStream(entry.file,{start,end})),{
+    if(!entry.handle)entry.handle=await fs.open(entry.file,'r')
+    const len=end-start+1
+    const buf=Buffer.allocUnsafe(len)
+    let pos=0
+    while(pos<len){
+     const {bytesRead}=await entry.handle.read(buf,pos,len-pos,start+pos)
+     if(bytesRead<=0)break
+     pos+=bytesRead
+    }
+    const body=pos===len?buf:buf.subarray(0,pos)
+    return new Response(body,{
      status:206,
      headers:{
       'Content-Type':'application/octet-stream',
       'Accept-Ranges':'bytes',
-      'Content-Range':`bytes ${start}-${end}/${entry.size}`,
-      'Content-Length':String(end-start+1)
+      'Content-Range':`bytes ${start}-${start+pos-1}/${entry.size}`,
+      'Content-Length':String(pos)
      }
     })
    }catch{return new Response(null,{status:404})}
   }
-  openedFiles.delete(token)
+  const file=entry.file,size=entry.size
+  closeOpened(token)
   try{
-   return new Response(Readable.toWeb(fsSync.createReadStream(entry.file)),{
-    headers:{'Content-Type':'application/octet-stream','Content-Length':String(entry.size),'Accept-Ranges':'bytes'}
+   return new Response(Readable.toWeb(fsSync.createReadStream(file,{highWaterMark:4*1024*1024})),{
+    headers:{'Content-Type':'application/octet-stream','Content-Length':String(size),'Accept-Ranges':'bytes'}
    })
   }catch{return new Response(null,{status:404})}
  }
@@ -208,7 +228,7 @@ app.on('web-contents-created',(_,wc)=>{
  wc.on('render-process-gone',()=>{
   if(wc!==win?.webContents)return
   ready=awaitingOpen=false
-  openedFiles.clear()
+  for(const k of [...openedFiles.keys()])closeOpened(k)
   void discard()
  })
 })

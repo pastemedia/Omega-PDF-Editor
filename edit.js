@@ -1,6 +1,6 @@
 
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {polish,icon,pageBrowser,fileCards,clearPreviewCache,renderRecentCards,renderPresetGallery} from './workspace.js'
+import {polish,icon,pageBrowser,fileCards,clearPreviewCache,seedPreview,renderRecentCards,renderPresetGallery} from './workspace.js'
 import {cropToSelection} from './crop.js'
 import {openInputAsync} from './import.js'
 import {inspect,preview} from './inspect.js'
@@ -314,15 +314,23 @@ function render(fit=false){
    const rgb=page.toPixmap(M.Matrix.scale(z,z),M.ColorSpace.DeviceRGB,true)
    try{
     c.width=rgb.getWidth();c.height=rgb.getHeight()
-    const img=new ImageData(rgb.getPixels(),c.width,c.height)
+    const img=new ImageData(rgb.getPixels().slice(),c.width,c.height)
     ctx.putImageData(img,0,0)
     ctx.globalCompositeOperation='destination-over';ctx.fillStyle='white';ctx.fillRect(0,0,c.width,c.height)
     ctx.globalCompositeOperation='source-over'
-    cachePageImage(cacheKey,new ImageData(rgb.getPixels().slice(),c.width,c.height))
+    cachePageImage(cacheKey,img)
    }finally{rgb.destroy()}
   }
-  if(shouldCheckInk()){$('peak').textContent='Checking ink…';scheduleInk()}
-  else $('peak').textContent='Open Inspector to check ink'
+  seedPreview(doc,idx,c)
+  const peakEl=$('peak')
+  peakEl.style.cursor=''
+  peakEl.onclick=null
+  if(active?.largeFile){
+   peakEl.textContent='Large file · Click to check ink'
+   peakEl.style.cursor='pointer'
+   peakEl.onclick=()=>{if(doc&&page&&!pix&&!contMode){peakEl.style.cursor='';peakEl.onclick=null;peakEl.textContent='Checking ink…';ensureInk()}}
+  }else if(shouldCheckInk()){peakEl.textContent='Checking ink…';scheduleInk()}
+  else peakEl.textContent='Open Inspector to check ink'
   schedulePrefetch()
  }
  $('name').textContent=filename+(readOnly?' (Read-only)':'')
@@ -361,18 +369,16 @@ async function loadFile(f,directSource=null){
  try{
  if(!directSource&&f.size>32*1024*1024){
   status('Opening '+f.name+' ('+(f.size/1048576).toFixed(0)+' MB)…')
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  await new Promise(resolve=>requestAnimationFrame(resolve))
  }
  const streamBlob=!directSource&&(typeof Blob!=='undefined'&&f instanceof Blob)&&/\.tiff?$/i.test(f.name)
  const input=directSource??(streamBlob?f:await f.arrayBuffer())
  d=await openInputAsync(input,f.name,msg=>status(msg))
  if(d.needsPassword()){const locked=d;d=null;d=await unlock(locked)}
  if(d.needsPassword()||!d.countPages())throw Error('Open an unlocked PDF with at least one page.')
- const first=d.loadPage(0)
- try{first.getBounds()}finally{first.destroy()}
  stash()
  readOnly=Boolean(d._readOnly)
- active={filename:f.name,svgFile:/\.svg$/i.test(f.name)?f:null,readOnly,importNote:d._importNote||''};tabs.push(active);redoStack=[]
+ active={filename:f.name,svgFile:/\.svg$/i.test(f.name)?f:null,readOnly,importNote:d._importNote||'',largeFile:(f.size||0)>64*1024*1024};tabs.push(active);redoStack=[]
  if(f instanceof File){
   let retained=0
   recentFiles=[f,...recentFiles.filter(x=>x.name!==f.name||x.lastModified!==f.lastModified)]

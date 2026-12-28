@@ -165,6 +165,24 @@ function paint(container,data,w,h){
 let owner=null
 const cache=new Map()
 
+export function seedPreview(docRef,pageIndex,sourceCanvas){
+ if(!docRef||!sourceCanvas||!sourceCanvas.width||!sourceCanvas.height)return
+ if(owner!==docRef){owner=docRef;cache.clear()}
+ if(cache.has(pageIndex))return
+ const s=Math.min(240/sourceCanvas.width,288/sourceCanvas.height,1)
+ const tw=Math.max(1,Math.round(sourceCanvas.width*s))
+ const th=Math.max(1,Math.round(sourceCanvas.height*s))
+ try{
+  const cv=document.createElement('canvas')
+  cv.width=tw;cv.height=th
+  const ctx=cv.getContext('2d')
+  ctx.imageSmoothingEnabled=true
+  ctx.drawImage(sourceCanvas,0,0,tw,th)
+  cache.set(pageIndex,ctx.getImageData(0,0,tw,th))
+  if(cache.size>48)cache.delete(cache.keys().next().value)
+ }catch{}
+}
+
 export function clearPreviewCache(docRef){
  if(!docRef||owner===docRef){
   owner=null
@@ -176,9 +194,14 @@ export function pageBrowser(root,horizontal,actions){
  const pos=horizontal?'scrollLeft':'scrollTop',extent=horizontal?'clientWidth':'clientHeight'
  const track=document.createElement('div')
  track.className='thumbTrack'
- let d=null,index=0,count=0,step,frame,job
+ let d=null,index=0,count=0,step,frame,job,idleJob=0,timerJob=0
  const buttons=new Map()
  let drag=null,scrollJob,speed=0,coordinate=0
+ function cancelPopulate(){
+  cancelAnimationFrame(job);job=0
+  if(idleJob&&typeof cancelIdleCallback==='function'){cancelIdleCallback(idleJob);idleJob=0}
+  if(timerJob){clearTimeout(timerJob);timerJob=0}
+ }
  function endDrag(){
   cancelAnimationFrame(scrollJob);speed=0;drag=null
   root.classList.remove('moving44')
@@ -222,26 +245,33 @@ export function pageBrowser(root,horizontal,actions){
   draw()
  }
  root.ondragend=()=>{endDrag();draw()}
+ function paintOne(i,b){
+  if(!d||!b.isConnected||!root[extent])return
+  try{
+   if(owner!==d){owner=d;cache.clear()}
+   let data=cache.get(i)
+   if(!data)data=pixels(d,i,240,288)
+   cache.delete(i);cache.set(i,data)
+   if(cache.size>48)cache.delete(cache.keys().next().value)
+   paint(b.firstChild,data,horizontal?74:Math.min(114,root.clientWidth-30),horizontal?56:step<140?74:118)
+   const rot=((d.findPage?.(i)?.getInheritable('Rotate')?.asNumber()||0)%360+360)%360
+   if(rot)b.dataset.rot=rot+'°'
+   else delete b.dataset.rot
+  }catch{b.dataset.failed='1';b.firstChild.textContent='No preview'}
+  populate()
+ }
  function populate(){
-  cancelAnimationFrame(job)
+  cancelPopulate()
   const pending=[...buttons].filter(([,b])=>!b.firstChild.childElementCount&&!b.dataset.failed)
   if(!pending.length)return
-  job=requestAnimationFrame(()=>{
-   const [i,b]=pending[0]
-   if(!d||!b.isConnected||!root[extent])return
-   try{
-    if(owner!==d){owner=d;cache.clear()}
-    let data=cache.get(i)
-    if(!data)data=pixels(d,i,240,288)
-    cache.delete(i);cache.set(i,data)
-    if(cache.size>48)cache.delete(cache.keys().next().value)
-    paint(b.firstChild,data,horizontal?74:Math.min(114,root.clientWidth-30),horizontal?56:step<140?74:118)
-    const rot=((d.findPage?.(i)?.getInheritable('Rotate')?.asNumber()||0)%360+360)%360
-    if(rot)b.dataset.rot=rot+'°'
-    else delete b.dataset.rot
-   }catch{b.dataset.failed='1';b.firstChild.textContent='No preview'}
-   populate()
-  })
+  const [i,b]=pending[0]
+  if(owner===d&&cache.has(i)){
+   job=requestAnimationFrame(()=>paintOne(i,b))
+  }else if(typeof requestIdleCallback==='function'){
+   idleJob=requestIdleCallback(()=>{idleJob=0;paintOne(i,b)},{timeout:200})
+  }else{
+   timerJob=setTimeout(()=>{timerJob=0;paintOne(i,b)},32)
+  }
  }
  function draw(){
   if(!d||!root[extent])return
@@ -284,7 +314,7 @@ export function pageBrowser(root,horizontal,actions){
   populate()
  }
  function reset(){
-  endDrag();cancelAnimationFrame(frame);cancelAnimationFrame(job)
+  endDrag();cancelAnimationFrame(frame);cancelPopulate()
   buttons.clear();track.replaceChildren();d=null
  }
  function update(source,i){

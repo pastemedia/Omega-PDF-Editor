@@ -35,8 +35,38 @@ const NEEDED_TAGS=new Set([
 
 const TYPE_SIZE={1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8,16:8,17:8,18:8}
 const DEFAULT_MAX_WASM_BYTES=220*1024*1024
-const BAND_TARGET_BYTES=8*1024*1024
+const BAND_TARGET_BYTES=16*1024*1024
+const FLATE_CONCURRENCY=4
 const MAX_PAGES=2000
+
+async function compressFlateAsync(u8){
+ if(typeof CompressionStream==='function'){
+  try{
+   const cs=new CompressionStream('deflate')
+   const w=cs.writable.getWriter()
+   const outP=new Response(cs.readable).arrayBuffer()
+   w.write(u8)
+   w.close()
+   return new Uint8Array(await outP)
+  }catch{}
+ }
+ return zlibSync(u8,{level:1})
+}
+
+async function decodeDeflateAsync(src){
+ if(typeof DecompressionStream==='function'){
+  try{
+   const fmt=isZlibHeader(src)?'deflate':'deflate-raw'
+   const ds=new DecompressionStream(fmt)
+   const w=ds.writable.getWriter()
+   const outP=new Response(ds.readable).arrayBuffer()
+   w.write(src)
+   w.close()
+   return new Uint8Array(await outP)
+  }catch{}
+ }
+ return decodeDeflate(src)
+}
 
 class UnsupportedTiffError extends Error{
  constructor(msg,big=false){
@@ -250,20 +280,16 @@ function decodeLZW(src,expectedLen){
   }
   buf[outPos++]=val
  }
- let bitPos=0
- const totalBits=src.length*8
+ let bitBuf=0,bitCount=0,bytePos=0
+ const srcLen=src.length
  function readCode(width){
-  if(bitPos+width>totalBits)return 257
-  let code=0,left=width
-  while(left>0){
-   const byteIdx=bitPos>>3
-   const bitOff=bitPos&7
-   const take=Math.min(left,8-bitOff)
-   const mask=((1<<take)-1)<<(8-bitOff-take)
-   code=(code<<take)|((src[byteIdx]&mask)>>(8-bitOff-take))
-   bitPos+=take;left-=take
+  while(bitCount<width){
+   if(bytePos>=srcLen)return 257
+   bitBuf=(bitBuf<<8)|src[bytePos++]
+   bitCount+=8
   }
-  return code
+  bitCount-=width
+  return (bitBuf>>>bitCount)&((1<<width)-1)
  }
  let codeSize=9,nextCode=258,oldCode=-1,firstByte=0
  while(true){
@@ -453,6 +479,39 @@ function boxDownsample(src,srcW,rows,ch,scale){
  const dstW=Math.max(1,Math.ceil(srcW/scale))
  const dstH=Math.max(1,Math.ceil(rows/scale))
  const out=new Uint8Array(dstW*dstH*ch)
+ if(scale===2&&(ch===4||ch===3)){
+  const stride=srcW*ch
+  const fullW=srcW>>1
+  const fullH=rows>>1
+  for(let dy=0;dy<fullH;dy++){
+   const r0=(dy<<1)*stride,r1=r0+stride
+   let o=dy*dstW*ch
+   for(let dx=0;dx<fullW;dx++){
+    const a=r0+dx*2*ch,b=a+ch,c=r1+dx*2*ch,d=c+ch
+    out[o++]=(src[a]+src[b]+src[c]+src[d]+2)>>2
+    out[o++]=(src[a+1]+src[b+1]+src[c+1]+src[d+1]+2)>>2
+    out[o++]=(src[a+2]+src[b+2]+src[c+2]+src[d+2]+2)>>2
+    if(ch===4)out[o++]=(src[a+3]+src[b+3]+src[c+3]+src[d+3]+2)>>2
+   }
+   if(srcW&1){
+    const a=r0+fullW*2*ch,c=r1+fullW*2*ch
+    for(let k=0;k<ch;k++)out[o++]=(src[a+k]+src[c+k]+1)>>1
+   }
+  }
+  if(rows&1){
+   const r0=fullH*2*stride
+   let o=fullH*dstW*ch
+   for(let dx=0;dx<fullW;dx++){
+    const a=r0+dx*2*ch,b=a+ch
+    for(let k=0;k<ch;k++)out[o++]=(src[a+k]+src[b+k]+1)>>1
+   }
+   if(srcW&1){
+    const a=r0+fullW*2*ch
+    for(let k=0;k<ch;k++)out[o++]=src[a+k]
+   }
+  }
+  return{data:out,w:dstW,h:dstH}
+ }
  const sums=new Uint32Array(ch)
  for(let dy=0;dy<dstH;dy++){
   const y0=dy*scale,y1=Math.min(rows,y0+scale)
@@ -781,6 +840,142 @@ function copyTileIntoRow(tileBuf,tileW,tileH,rowBuf,imgW,actualTileH,tx,bpc,spp)
  }
 }
 
+async function decodeCompressedChunkAsync(raw,compression,expectedBytes,width,rows,spp,bps,predictor,le){
+ let decoded
+ if(compression===1)decoded=raw
+ else if(compression===5)decoded=decodeLZW(raw,expectedBytes)
+ else if(compression===8||compression===32946)decoded=await decodeDeflateAsync(raw)
+ else if(compression===32773)decoded=decodePackBits(raw,expectedBytes)
+ else throw new UnsupportedTiffError('Unsupported TIFF compression '+compression+'.')
+ if(predictor===2&&compression!==1){
+  decoded=new Uint8Array(decoded)
+  undoPredictor2(decoded,width,rows,spp,bps,le)
+ }
+ return decoded
+}
+
+function createAsyncBandEmitter(out,meta,cs,scale,state){
+ const xObjects={}
+ let bandIdx=0,streamOps=''
+ const dstYScale=meta.pageH/meta.height
+ const needsPending=scale>1&&meta.compression!==7&&!(meta.bps===1&&meta.photometric!==3)
+ const mainCh=meta.photometric===3&&scale>1?3:meta.baseCh
+ const queue=[]
+ let pendingMain=null,pendingAlpha=null,pendingRows=0
+ let probed=!(scale===1&&meta.compression!==7&&meta.width*meta.height*meta.baseCh>state.maxWasmBytes)
+
+ async function flushOne(){
+  if(!queue.length)return
+  const item=queue.shift()
+  const [zMain,zAlpha]=await Promise.all([item.pMain,item.pAlpha])
+  let smask=null
+  if(zAlpha){
+   state.writtenBytes+=zAlpha.byteLength
+   smask=addBandImage(out,zAlpha,item.w,item.h,'DeviceGray',8,null,'FlateDecode',null,null)
+  }
+  state.writtenBytes+=zMain.byteLength
+  const im=addBandImage(out,zMain,item.w,item.h,cs,item.bpc,meta.decode,'FlateDecode',null,smask)
+  const key='B'+(bandIdx++)
+  xObjects[key]=im
+  const drawH=item.srcRows*dstYScale
+  const yPdf=meta.pageH-(item.yStart+item.srcRows)*dstYScale
+  streamOps+='q '+meta.pageW.toFixed(4)+' 0 0 '+drawH.toFixed(4)+' 0 '+yPdf.toFixed(4)+' cm /'+key+' Do Q\n'
+  if(!probed){
+   probed=true
+   const bandBytes=zMain.byteLength+(zAlpha?zAlpha.byteLength:0)
+   const estPage=(bandBytes/Math.max(1,item.srcRows))*meta.height
+   if(estPage>state.maxWasmBytes*1.15){
+    const err=new Error('RESTART_SCALE')
+    err.restartScale=Math.min(16,Math.max(2,Math.ceil(Math.sqrt(estPage/(state.maxWasmBytes*0.7)))))
+    throw err
+   }
+  }
+  checkBudget(state,scale,item.frac)
+ }
+
+ async function drain(){
+  while(queue.length)await flushOne()
+ }
+
+ async function enqueue(mainBytes,alphaBytes,w,h,bpc,yStart,srcRows,frac){
+  const pMain=compressFlateAsync(mainBytes)
+  const pAlpha=alphaBytes?compressFlateAsync(alphaBytes):Promise.resolve(null)
+  queue.push({pMain,pAlpha,w,h,bpc,yStart,srcRows,frac})
+  if(!probed||queue.length>=FLATE_CONCURRENCY)await flushOne()
+ }
+
+ async function pushDecoded(raw,yStart,rows,le,frac){
+  if(meta.bps===1&&meta.photometric!==3){
+   await enqueue(raw,null,meta.width,rows,1,yStart,rows,frac)
+   return
+  }
+  let buf=raw
+  if(meta.bps===16)buf=convert16To8(buf,meta.width*rows*meta.spp,le)
+  let main,alpha=null
+  if(meta.photometric===3&&scale>1){
+   main=expandPaletteToRGB(buf,meta.width,rows,meta.bps,meta.lut8)
+  }else if(meta.spp>meta.baseCh){
+   ;({main,alpha}=splitChannelsAndAlpha(buf,meta.width,rows,meta.spp,meta.baseCh,meta.extraType,meta.photometric===2))
+  }else{
+   main=buf
+  }
+  if(!needsPending){
+   await enqueue(main,alpha,meta.width,rows,8,yStart,rows,frac)
+   return
+  }
+  let combMain=main,combAlpha=alpha,combRows=rows,combYStart=yStart
+  if(pendingRows>0){
+   combYStart=yStart-pendingRows
+   combRows=pendingRows+rows
+   combMain=new Uint8Array(combRows*meta.width*mainCh)
+   combMain.set(pendingMain,0)
+   combMain.set(main,pendingMain.length)
+   if(alpha&&pendingAlpha){
+    combAlpha=new Uint8Array(combRows*meta.width)
+    combAlpha.set(pendingAlpha,0)
+    combAlpha.set(alpha,pendingAlpha.length)
+   }
+   pendingMain=pendingAlpha=null;pendingRows=0
+  }
+  const rem=combRows%scale
+  const usable=combRows-rem
+  if(usable>0){
+   const dMain=boxDownsample(combMain.subarray(0,usable*meta.width*mainCh),meta.width,usable,mainCh,scale)
+   const dAlpha=combAlpha?boxDownsample(combAlpha.subarray(0,usable*meta.width),meta.width,usable,1,scale).data:null
+   await enqueue(dMain.data,dAlpha,dMain.w,dMain.h,8,combYStart,usable,frac)
+  }
+  if(rem>0){
+   pendingRows=rem
+   pendingMain=combMain.slice(usable*meta.width*mainCh)
+   if(combAlpha)pendingAlpha=combAlpha.slice(usable*meta.width)
+  }
+ }
+
+ async function flush(frac){
+  if(pendingRows>0){
+   const dMain=boxDownsample(pendingMain,meta.width,pendingRows,mainCh,scale)
+   const dAlpha=pendingAlpha?boxDownsample(pendingAlpha,meta.width,pendingRows,1,scale).data:null
+   await enqueue(dMain.data,dAlpha,dMain.w,dMain.h,8,meta.height-pendingRows,pendingRows,frac)
+   pendingMain=pendingAlpha=null;pendingRows=0
+  }
+  await drain()
+ }
+
+ async function pushPassthrough(bytes,yStart,rows,filter,decodeParms,decodeOverride,frac){
+  await drain()
+  state.writtenBytes+=bytes.byteLength
+  const im=addBandImage(out,bytes,meta.width,rows,cs,meta.bps,decodeOverride!==undefined?decodeOverride:meta.decode,filter,decodeParms,null)
+  const key='B'+(bandIdx++)
+  xObjects[key]=im
+  const drawH=rows*dstYScale
+  const yPdf=meta.pageH-(yStart+rows)*dstYScale
+  streamOps+='q '+meta.pageW.toFixed(4)+' 0 0 '+drawH.toFixed(4)+' 0 '+yPdf.toFixed(4)+' cm /'+key+' Do Q\n'
+  checkBudget(state,scale,frac)
+ }
+
+ return{xObjects,pushDecoded,pushPassthrough,flush,getOps:()=>streamOps}
+}
+
 async function importPages(reader,hdr,ifds,name,scale,isAsync,onProgress,maxWasmBytes,retries){
  const out=new M.PDFDocument()
  const state={writtenBytes:0,maxWasmBytes,retries}
@@ -790,7 +985,7 @@ async function importPages(reader,hdr,ifds,name,scale,isAsync,onProgress,maxWasm
   for(let pi=0;pi<totalPages;pi++){
    const meta=describePage(ifds[pi],hdr.big)
    const cs=makePageColorSpace(out,meta,scale)
-   const emitter=createBandEmitter(out,meta,cs,scale,state)
+   const emitter=createAsyncBandEmitter(out,meta,cs,scale,state)
    const bpcBytes=meta.bps===16?2:1
    const isPacked1=meta.bps===1
    const sampleRowBytes=(sppCount)=>isPacked1?Math.ceil(meta.width/8):meta.width*sppCount*bpcBytes
@@ -814,7 +1009,6 @@ async function importPages(reader,hdr,ifds,name,scale,isAsync,onProgress,maxWasm
     const expectedTileBytes=meta.planar===2
      ?sampleRowBytes(1)*meta.tileH
      :sampleRowBytes(meta.spp)*meta.tileH
-    const tileRowSpp=meta.planar===2?meta.spp:meta.spp
     const tileStridePx=isPacked1?Math.ceil(meta.tileW/8):meta.tileW*meta.spp*bpcBytes
     const imgStridePx=sampleRowBytes(meta.spp)
     for(let ty=0;ty<tilesY;ty++){
@@ -827,16 +1021,15 @@ async function importPages(reader,hdr,ifds,name,scale,isAsync,onProgress,maxWasm
        for(let s=0;s<meta.spp;s++){
         const idx=s*(tilesX*tilesY)+ty*tilesX+tx
         const off=meta.tileOffsets[idx],cnt=meta.tileCounts[idx]
-        const raw=isAsync?await reader.read(off,cnt):reader.read(off,cnt)
-        planes.push(decodeCompressedChunk(raw,meta.compression,sampleRowBytes(1)*meta.tileH,meta.tileW,meta.tileH,1,meta.bps,meta.predictor,hdr.le))
+        const raw=await reader.read(off,cnt)
+        planes.push(await decodeCompressedChunkAsync(raw,meta.compression,sampleRowBytes(1)*meta.tileH,meta.tileW,meta.tileH,1,meta.bps,meta.predictor,hdr.le))
        }
-       const tileChunky=interleavePlanes(planes,meta.tileW,meta.tileH,meta.bps)
-       copyTileIntoRow(tileChunky,meta.tileW,meta.tileH,rowBuf,meta.width,actualH,tx*meta.tileW,bpcBytes,meta.spp)
+       copyTileIntoRow(interleavePlanes(planes,meta.tileW,meta.tileH,meta.bps),meta.tileW,meta.tileH,rowBuf,meta.width,actualH,tx*meta.tileW,bpcBytes,meta.spp)
       }else{
        const idx=ty*tilesX+tx
        const off=meta.tileOffsets[idx],cnt=meta.tileCounts[idx]
-       const raw=isAsync?await reader.read(off,cnt):reader.read(off,cnt)
-       const dec=decodeCompressedChunk(raw,meta.compression,expectedTileBytes,meta.tileW,meta.tileH,meta.spp,meta.bps,meta.predictor,hdr.le)
+       const raw=await reader.read(off,cnt)
+       const dec=await decodeCompressedChunkAsync(raw,meta.compression,expectedTileBytes,meta.tileW,meta.tileH,meta.spp,meta.bps,meta.predictor,hdr.le)
        if(isPacked1){
         const copyW=Math.ceil(Math.min(meta.tileW,meta.width-tx*meta.tileW)/8)
         const dByte=Math.floor(tx*meta.tileW/8)
@@ -844,13 +1037,12 @@ async function importPages(reader,hdr,ifds,name,scale,isAsync,onProgress,maxWasm
          rowBuf.set(dec.subarray(ry*tileStridePx,ry*tileStridePx+copyW),ry*imgStridePx+dByte)
         }
        }else{
-        copyTileIntoRow(dec,meta.tileW,meta.tileH,rowBuf,meta.width,actualH,tx*meta.tileW,bpcBytes,tileRowSpp)
+        copyTileIntoRow(dec,meta.tileW,meta.tileH,rowBuf,meta.width,actualH,tx*meta.tileW,bpcBytes,meta.spp)
        }
       }
      }
-     emitter.pushDecoded(rowBuf,yStart,actualH,hdr.le)
      const frac=pageBase+pageSpan*((yStart+actualH)/meta.height)
-     checkBudget(state,scale,frac)
+     await emitter.pushDecoded(rowBuf,yStart,actualH,hdr.le,frac)
      await maybeYield(yStart+actualH,label(yStart+actualH))
     }
    }else if(meta.planar===2){
@@ -869,11 +1061,10 @@ async function importPages(reader,hdr,ifds,name,scale,isAsync,onProgress,maxWasm
        for(let s=0;s<meta.spp;s++){
         const off=meta.stripOffsets[s*stripsPerPlane+sIdx]+dy*planeRowBytes
         const len=bh*planeRowBytes
-        planes.push(isAsync?await reader.read(off,len):reader.read(off,len))
+        planes.push(await reader.read(off,len))
        }
-       emitter.pushDecoded(interleavePlanes(planes,meta.width,bh,meta.bps),yStart+dy,bh,hdr.le)
        const frac=pageBase+pageSpan*((yStart+dy+bh)/meta.height)
-       checkBudget(state,scale,frac)
+       await emitter.pushDecoded(interleavePlanes(planes,meta.width,bh,meta.bps),yStart+dy,bh,hdr.le,frac)
        await maybeYield(yStart+dy+bh,label(yStart+dy+bh))
       }
      }else{
@@ -881,12 +1072,11 @@ async function importPages(reader,hdr,ifds,name,scale,isAsync,onProgress,maxWasm
       for(let s=0;s<meta.spp;s++){
        const idx=s*stripsPerPlane+sIdx
        const off=meta.stripOffsets[idx],cnt=meta.stripCounts[idx]||rows*planeRowBytes
-       const raw=isAsync?await reader.read(off,cnt):reader.read(off,cnt)
-       planes.push(decodeCompressedChunk(raw,meta.compression,rows*planeRowBytes,meta.width,rows,1,meta.bps,meta.predictor,hdr.le))
+       const raw=await reader.read(off,cnt)
+       planes.push(await decodeCompressedChunkAsync(raw,meta.compression,rows*planeRowBytes,meta.width,rows,1,meta.bps,meta.predictor,hdr.le))
       }
-      emitter.pushDecoded(interleavePlanes(planes,meta.width,rows,meta.bps),yStart,rows,hdr.le)
       const frac=pageBase+pageSpan*((yStart+rows)/meta.height)
-      checkBudget(state,scale,frac)
+      await emitter.pushDecoded(interleavePlanes(planes,meta.width,rows,meta.bps),yStart,rows,hdr.le,frac)
       await maybeYield(yStart+rows,label(yStart+rows))
      }
     }
@@ -905,36 +1095,39 @@ async function importPages(reader,hdr,ifds,name,scale,isAsync,onProgress,maxWasm
      const expected=rows*rowBytes
      const cnt=meta.stripCounts[sIdx]||(meta.compression===1?expected:0)
      if(meta.compression===1){
-      // Crucial for 750 MB+ single-strip uncompressed TIFFs: read in ~8 MB bands!
+      // Crucial for 750 MB+ single-strip uncompressed TIFFs: read in ~16 MB bands with 4-way parallel Flate!
       for(let dy=0;dy<rows;dy+=bandRowsAligned){
        const bh=Math.min(bandRowsAligned,rows-dy)
-       const raw=isAsync?await reader.read(off+dy*rowBytes,bh*rowBytes):reader.read(off+dy*rowBytes,bh*rowBytes)
-       emitter.pushDecoded(raw,yStart+dy,bh,hdr.le)
+       const raw=await reader.read(off+dy*rowBytes,bh*rowBytes)
        const frac=pageBase+pageSpan*((yStart+dy+bh)/meta.height)
-       checkBudget(state,scale,frac)
+       await emitter.pushDecoded(raw,yStart+dy,bh,hdr.le,frac)
        await maybeYield(yStart+dy+bh,label(yStart+dy+bh))
       }
       continue
      }
      if(!cnt)throw Error('TIFF strip byte count missing.')
-     const raw=isAsync?await reader.read(off,cnt):reader.read(off,cnt)
+     const raw=await reader.read(off,cnt)
+     const frac=pageBase+pageSpan*((yStart+rows)/meta.height)
      if(meta.compression===7){
       const jpg=spliceJpeg(meta.jpegTables,raw)
       const inv=meta.photometric===5&&jpegAdobeInverted(jpg)
-      emitter.pushPassthrough(jpg,yStart,rows,'DCTDecode',null,inv?[1,0,1,0,1,0,1,0]:undefined)
+      await emitter.pushPassthrough(jpg,yStart,rows,'DCTDecode',null,inv?[1,0,1,0,1,0,1,0]:undefined,frac)
      }else if(flatePass&&isZlibHeader(raw)){
       const parms=meta.predictor===2?{Predictor:2,Colors:meta.spp,BitsPerComponent:8,Columns:meta.width}:null
-      emitter.pushPassthrough(raw,yStart,rows,'FlateDecode',parms)
+      await emitter.pushPassthrough(raw,yStart,rows,'FlateDecode',parms,undefined,frac)
      }else{
-      const dec=decodeCompressedChunk(raw,meta.compression,expected,meta.width,rows,meta.spp,meta.bps,meta.predictor,hdr.le)
-      emitter.pushDecoded(dec,yStart,rows,hdr.le)
+      const dec=await decodeCompressedChunkAsync(raw,meta.compression,expected,meta.width,rows,meta.spp,meta.bps,meta.predictor,hdr.le)
+      await emitter.pushDecoded(dec,yStart,rows,hdr.le,frac)
      }
-     const frac=pageBase+pageSpan*((yStart+rows)/meta.height)
-     checkBudget(state,scale,frac)
      await maybeYield(yStart+rows,label(yStart+rows))
     }
    }
-   finalizePage(out,meta,emitter)
+   await emitter.flush(pageBase+pageSpan)
+   const tr=orientationTransform(meta.orient,meta.pageW,meta.pageH)
+   let ops=emitter.getOps()
+   if(tr.ctm)ops='q '+tr.ctm.map(n=>Number(n.toFixed(6))).join(' ')+' cm\n'+ops+'Q\n'
+   const pg=out.addPage([0,0,tr.pw,tr.ph],0,{XObject:emitter.xObjects},ops)
+   out.insertPage(-1,pg)
   }
   if(scale>1){
    out._importNote=`Large TIFF (${(reader.size/1048576).toFixed(0)} MB) scaled 1/${scale}× to fit memory (exact physical dimensions preserved).`
