@@ -290,7 +290,7 @@ function render(fit=false){
  $('inchSize').textContent=inches(w)+' × '+inches(h)+' in'
  $('inchName').textContent=filename+' · Page '+(idx+1)
  if(fit)z=Math.min((v.clientWidth-54)/w,(v.clientHeight-54)/h)
- z=Math.min(Math.max(.05,z),5,Math.sqrt(10000000/(w*h)),12000/Math.max(w,h))
+ z=Math.min(Math.max(.01,z),5,Math.sqrt(10000000/(w*h)),12000/Math.max(w,h))
  if(contMode){
   $('zoom').textContent=Math.round(z*100)+'%';$('num').value=idx+1;$('count').textContent='/ '+doc.countPages()
   $('name').textContent=filename+(readOnly?' (Read-only)':'')
@@ -336,6 +336,7 @@ function render(fit=false){
  wmDraw()
  if(canvasOn42){buildSurface42();return}
  if(readOnly)status('Read-only (user password) · View & print enabled · Reopen with owner password to edit')
+ else if(active.importNote&&!dirty)status(active.importNote)
  else status(active.svgFile?'Choose Edit SVG to change vector artwork and save an SVG copy.':'Drag to select a rectangle • '+(dirty?'Unsaved changes':'Ready'))
 }
 function setDoc(d){clearPageCache();doc?.destroy();doc=d;render(true)}
@@ -354,22 +355,24 @@ async function openFiles(files){
  }
  if(errors.length)status(errors.join(' / '))
 }
-async function loadFile(f,directBuffer=null){
+async function loadFile(f,directSource=null){
  if(!f)return
  let d
  try{
- if(!directBuffer&&f.size>32*1024*1024){
+ if(!directSource&&f.size>32*1024*1024){
   status('Opening '+f.name+' ('+(f.size/1048576).toFixed(0)+' MB)…')
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
  }
- d=await openInputAsync(directBuffer??await f.arrayBuffer(),f.name)
+ const streamBlob=!directSource&&(typeof Blob!=='undefined'&&f instanceof Blob)&&/\.tiff?$/i.test(f.name)
+ const input=directSource??(streamBlob?f:await f.arrayBuffer())
+ d=await openInputAsync(input,f.name,msg=>status(msg))
  if(d.needsPassword()){const locked=d;d=null;d=await unlock(locked)}
  if(d.needsPassword()||!d.countPages())throw Error('Open an unlocked PDF with at least one page.')
  const first=d.loadPage(0)
  try{first.getBounds()}finally{first.destroy()}
  stash()
  readOnly=Boolean(d._readOnly)
- active={filename:f.name,svgFile:/\.svg$/i.test(f.name)?f:null,readOnly};tabs.push(active);redoStack=[]
+ active={filename:f.name,svgFile:/\.svg$/i.test(f.name)?f:null,readOnly,importNote:d._importNote||''};tabs.push(active);redoStack=[]
  if(f instanceof File){
   let retained=0
   recentFiles=[f,...recentFiles.filter(x=>x.name!==f.name||x.lastModified!==f.lastModified)]
@@ -964,7 +967,7 @@ async function insertFiles(items,at=idx+1,requirePanel=true){
   for(const item of items){
    $('notice').textContent='Inserting '+(item.filename||item.name)
    let src
-   src=item.doc?copyTab(item):await openInputAsync(await item.arrayBuffer(),item.name)
+   src=item.doc?copyTab(item):await openInputAsync(item,item.name,msg=>{$('notice').textContent=msg})
    try{
     if((requirePanel&&panel.hidden)||owner!==doc||idx!==position||dirtyRevision!==history.length)throw Error('Page changed. No files inserted.')
     if(src.needsPassword()||!src.countPages())throw Error('Open and unlock the file in a tab first.')
@@ -3079,8 +3082,28 @@ window.desktopPDF?.listen((name,payload,combine)=>{
  }
  let buf=null,file=null
  if(payload&&typeof payload==='object'&&typeof payload.token==='string'){
+  const url='omega://app/.opened/'+payload.token
+  if(!combine&&/\.tiff?$/i.test(name)){
+   const size=payload.size
+   const reader={
+    size,
+    async read(offset,length){
+     if(offset<0||offset>=size||length<=0)return new Uint8Array(0)
+     const end=Math.min(size-1,offset+length-1)
+     const res=await fetch(url,{headers:{Range:`bytes=${offset}-${end}`}})
+     if(!res.ok&&res.status!==206)throw Error('Could not read local TIFF chunk: '+name)
+     return new Uint8Array(await res.arrayBuffer())
+    }
+   }
+   try{
+    await loadFile({name,size,lastModified:Date.now()},reader)
+   }finally{
+    fetch(url,{method:'DELETE'}).catch(()=>{})
+   }
+   return
+  }
   if(payload.size>32*1024*1024)status('Opening '+name+' ('+(payload.size/1048576).toFixed(0)+' MB)…')
-  const res=await fetch('omega://app/.opened/'+payload.token)
+  const res=await fetch(url)
   if(!res.ok)throw Error('Could not read local file: '+name)
   buf=await res.arrayBuffer()
   if(combine)file=new File([buf],name)
@@ -3512,7 +3535,7 @@ click('create42',async()=>{
    note.textContent=(k+1)+' / '+queue42.length+' · '+current
    await new Promise(resolve=>setTimeout(resolve,0))
    if(stop42)throw Error('Cancelled.')
-   const src=item.tab?copyTab(item.tab):await openInputAsync(await item.file.arrayBuffer(),item.name)
+   const src=item.tab?copyTab(item.tab):await openInputAsync(item.file,item.name,msg=>{note.textContent=msg})
    try{
     if(src.needsPassword()||!src.countPages())throw Error('Open and unlock the PDF in a tab first.')
     if(hasRedactions(null,src))throw Error(redactionWarning)
@@ -4052,7 +4075,7 @@ toolExport74('tbRunDutch',async verify=>{
  if(files.length){
   const entries=[]
   try{
-   for(const f of files)entries.push({doc:await openInputAsync(await f.arrayBuffer(),f.name),qty,lock:false})
+   for(const f of files)entries.push({doc:await openInputAsync(f,f.name),qty,lock:false})
    for(const entry of entries)verify(entry.doc)
    openNew(dutchCutMultiPDF(entries,{sheetWMm,sheetHMm}),'-dutch-multi.pdf')
   }finally{entries.forEach(e=>e.doc?.destroy())}
@@ -4113,7 +4136,7 @@ click('tbRunDiff',async()=>{
  const owner=doc
  const f=$('tbDiffFile').files[0]
  if(!f)return tbStatus('Choose a second PDF to compare.')
- const b=await openInputAsync(await f.arrayBuffer(),f.name)
+ const b=await openInputAsync(f,f.name)
  try{
   if(owner!==doc||!$('toolboxDlg').open)return
   const rep=comparePDFs(doc,b,72)
@@ -4126,7 +4149,7 @@ click('tbRunDiff',async()=>{
 toolExport74('tbDiffHighlight',async verify=>{
  const f=$('tbDiffFile').files[0]
  if(!f)return tbStatus('Choose a second PDF to compare.')
- const b=await openInputAsync(await f.arrayBuffer(),f.name)
+ const b=await openInputAsync(f,f.name)
  try{verify(b);openNew(diffHighlightPDF(doc,b,72),'-diff.pdf')}finally{b.destroy()}
 })
 click('tbRunCropBox',()=>{
@@ -4158,7 +4181,7 @@ toolExport74('tbSplitSize',()=>{
 toolExport74('tbRunInterleave',async verify=>{
  const f=$('tbInterFile').files[0]
  if(!f)return tbStatus('Select a second PDF to interleave.')
- const b=await openInputAsync(await f.arrayBuffer(),f.name)
+ const b=await openInputAsync(f,f.name)
  try{verify(b);openNew(interleavePDFs(doc,b),'-interleaved.pdf')}finally{b.destroy()}
 })
 click('tbRunRotFilter',()=>{

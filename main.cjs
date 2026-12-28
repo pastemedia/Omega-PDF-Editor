@@ -25,9 +25,12 @@ async function deliver(){
  const {file,combine}=pending.shift()
  try{
  const info=await fs.stat(file)
- if(!info.isFile()||info.size>1024*1024*1024)throw Error('Open local files up to 1 GB from Explorer.')
+ const maxOpen=/\.tiff?$/i.test(file)?4*1024*1024*1024:1024*1024*1024
+ if(!info.isFile()||info.size>maxOpen)throw Error(/\.tiff?$/i.test(file)?'Open local TIFF files up to 4 GB from Explorer.':'Open local files up to 1 GB from Explorer.')
+ const now=Date.now()
+ for(const [k,v] of openedFiles)if(now-v.ts>15*60*1000)openedFiles.delete(k)
  const token=require('node:crypto').randomUUID()
- openedFiles.set(token,{file,size:info.size})
+ openedFiles.set(token,{file,size:info.size,ts:now})
  if(win.isDestroyed()){openedFiles.delete(token);return}
  win.webContents.send('open-pdf',path.basename(file),{token,size:info.size},combine)
  awaitingOpen=true
@@ -51,12 +54,38 @@ else{
  protocol.handle('omega',async req=>{
  const url=new URL(req.url),key=url.pathname.slice(1)
  if(url.host==='app'&&key.startsWith('.opened/')){
-  const token=key.slice(8),entry=openedFiles.get(token)
-  openedFiles.delete(token)
+  const token=key.slice(8)
+  if(req.method==='DELETE'){
+   openedFiles.delete(token)
+   return new Response(null,{status:204})
+  }
+  const entry=openedFiles.get(token)
   if(!entry)return new Response(null,{status:404})
+  const range=req.headers.get('range')
+  if(range){
+   const m=/^bytes=(\d+)-(\d*)$/.exec(range)
+   if(!m)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+entry.size}})
+   const start=Number(m[1])
+   const end=m[2]?Math.min(entry.size-1,Number(m[2])):entry.size-1
+   if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||start>end||start>=entry.size){
+    return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+entry.size}})
+   }
+   try{
+    return new Response(Readable.toWeb(fsSync.createReadStream(entry.file,{start,end})),{
+     status:206,
+     headers:{
+      'Content-Type':'application/octet-stream',
+      'Accept-Ranges':'bytes',
+      'Content-Range':`bytes ${start}-${end}/${entry.size}`,
+      'Content-Length':String(end-start+1)
+     }
+    })
+   }catch{return new Response(null,{status:404})}
+  }
+  openedFiles.delete(token)
   try{
    return new Response(Readable.toWeb(fsSync.createReadStream(entry.file)),{
-    headers:{'Content-Type':'application/octet-stream','Content-Length':String(entry.size)}
+    headers:{'Content-Type':'application/octet-stream','Content-Length':String(entry.size),'Accept-Ranges':'bytes'}
    })
   }catch{return new Response(null,{status:404})}
  }
