@@ -332,7 +332,7 @@ console.log('6. RGB+Alpha SMask & WhiteIsZero passed.')
  const dT=openInput(makeSimpleTiff({w,h,spp:3,photo:2,comp:1,tiles:{tw,th,chunks}}),'tiled.tif')
  try{
   assert(near(sampleRGB(dT,0,0.1,0.1),[0,0,200],5))
-  assert(near(sampleRGB(dT,0,0.9,0.9),[200,200,200],5))
+  assert(near(sampleRGB(dT,0,0.9,0.95),[200,200,200],5))
  }finally{dT.destroy()}
 }
 console.log('7. Tiled TIFF (40x35, 16x16 tiles) passed.')
